@@ -1,0 +1,308 @@
+[
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=alqanime.net&sz=%size%",
+        "fileHash": "sha256-ccc97be3f7351c31795f38f55800abd541f68de20c0ff223db30896e6f02abba",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/suhwr/kanal",
+        "fileSize": 123715,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "suhwr"
+        ],
+        "tvTypes": [
+            "Anime",
+            "AnimeMovie",
+            "OVA"
+        ],
+        "version": 6,
+        "internalName": "Alqanime",
+        "description": "Indonesian-subbed anime from Alqanime",
+        "url": "https://raw.githubusercontent.com/suhwr/kanal/builds/Alqanime.cs3",
+        "name": "Alqanime"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=anichin.moe&sz=%size%",
+        "fileHash": "sha256-18c5ca3c3c0414c9351cb43d14497f9d630a7f3a688cd3a3d4d84e023c49ec49",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/suhwr/kanal",
+        "fileSize": 123765,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "suhwr"
+        ],
+        "tvTypes": [
+            "Anime",
+            "AnimeMovie",
+            "OVA"
+        ],
+        "version": 2,
+        "internalName": "Anichin",
+        "description": "Indonesian-subbed donghua from Anichin",
+        "url": "https://raw.githubusercontent.com/suhwr/kanal/builds/Anichin.cs3",
+        "name": "Anichin"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=animasu.love&sz=%size%",
+        "fileHash": "sha256-ae4ca1b7797183db234b4f9d72d737deb33950b0fdbebc731b0a8158f36e93d4",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/suhwr/kanal",
+        "fileSize": 123795,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "suhwr"
+        ],
+        "tvTypes": [
+            "Anime",
+            "AnimeMovie",
+            "OVA"
+        ],
+        "version": 6,
+        "internalName": "Animasu",
+        "description": "Indonesian-subbed anime from Animasu",
+        "url": "https://raw.githubusercontent.com/suhwr/kanal/builds/Animasu.cs3",
+        "name": "Animasu"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=dramaqu.pro&sz=%size%",
+        "fileHash": "sha256-aa10bd02c70e1bc0543010bb5b48bb8c9e1b5717fd6e3ea0a4fa6004eb84327a",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/suhwr/kanal",
+        "fileSize": 138476,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "suhwr"
+        ],
+        "tvTypes": [
+            "AsianDrama",
+            "TvSeries",
+            "Movie"
+        ],
+        "version": 2,
+        "internalName": "Dramaqu",
+        "description": "Indonesian-subbed Asian dramas from DramaQu",
+        "url": "https://raw.githubusercontent.com/suhwr/kanal/builds/Dramaqu.cs3",
+        "name": "Dramaqu"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=idlix.casa&sz=%size%",
+        "fileHash": "sha256-a480c7b40a1d08e9326fc387a49f7d39130c4c933263e7c743c9eba777bc38e4",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/suhwr/kanal",
+        "fileSize": 123729,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "suhwr"
+        ],
+        "tvTypes": [
+            "Movie",
+            "TvSeries",
+            "AsianDrama"
+        ],
+        "version": 2,
+        "internalName": "Idlix",
+        "description": "Indonesian-subbed movies and series from Idlix",
+        "url": "https://raw.githubusercontent.com/suhwr/kanal/builds/Idlix.cs3",
+        "name": "Idlix"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=kuramanime.ing&sz=%size%",
+        "fileHash": "sha256-b56e4e47fcd07b9a6c4f26bcfe3bb230fdd9c7b1f622ad093a395ec720a343c8",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/suhwr/kanal",
+        "fileSize": 147301,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "suhwr"
+        ],
+        "tvTypes": [
+            "Anime",
+            "AnimeMovie",
+            "OVA"
+        ],
+        "version": 8,
+        "internalName": "Kuramanime",
+        "description": "Indonesian-subbed anime from Kuramanime",
+        "url": "https://raw.githubusercontent.com/suhwr/kanal/builds/Kuramanime.cs3",
+        "name": "Kuramanime"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=kuronime.sbs&sz=%size%",
+        "fileHash": "sha256-18e31678cc4065c3470e01cb7af6013d534e0beecbffd921103c6c46d99e91c6",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/suhwr/kanal",
+        "fileSize": 166408,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "suhwr"
+        ],
+        "tvTypes": [
+            "Anime",
+            "AnimeMovie",
+            "OVA"
+        ],
+        "version": 7,
+        "internalName": "Kuronime",
+        "description": "Indonesian-subbed anime from Kuronime",
+        "url": "https://raw.githubusercontent.com/suhwr/kanal/builds/Kuronime.cs3",
+        "name": "Kuronime"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=layarkaca21.co&sz=%size%",
+        "fileHash": "sha256-69a2272f56c35857561bb5a70a396a89537c728d621fdb5debdeab1f839668f9",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/suhwr/kanal",
+        "fileSize": 123723,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "suhwr"
+        ],
+        "tvTypes": [
+            "Movie",
+            "TvSeries",
+            "AsianDrama"
+        ],
+        "version": 2,
+        "internalName": "Layarkaca21",
+        "description": "Indonesian-subbed movies and series from Layarkaca21",
+        "url": "https://raw.githubusercontent.com/suhwr/kanal/builds/Layarkaca21.cs3",
+        "name": "Layarkaca21"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=nekopoi.care&sz=%size%",
+        "fileHash": "sha256-16129f1bb3e05dd42f00231f0c71ac7e2bc2074f6febb6fb645d03f4d729a532",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/suhwr/kanal",
+        "fileSize": 137698,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "suhwr"
+        ],
+        "tvTypes": [
+            "NSFW"
+        ],
+        "version": 3,
+        "internalName": "Nekopoi",
+        "description": "Indonesian-subbed hentai and JAV from NekoPoi",
+        "url": "https://raw.githubusercontent.com/suhwr/kanal/builds/Nekopoi.cs3",
+        "name": "Nekopoi"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=v3.oppadrama.cc&sz=%size%",
+        "fileHash": "sha256-8b5ba538ae2da0562e325a871f5a0cefda5d594f7b5229563ec64ac403ec8e3d",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/suhwr/kanal",
+        "fileSize": 129305,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "suhwr"
+        ],
+        "tvTypes": [
+            "AsianDrama",
+            "Movie",
+            "TvSeries"
+        ],
+        "version": 2,
+        "internalName": "Oppadrama",
+        "description": "Indonesian-subbed Asian dramas and movies from Oppadrama",
+        "url": "https://raw.githubusercontent.com/suhwr/kanal/builds/Oppadrama.cs3",
+        "name": "Oppadrama"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=otakudesu.blog&sz=%size%",
+        "fileHash": "sha256-d313880ad7f3432f049075bbe501ce71568bc31522188d61d7f96e5fcc441688",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/suhwr/kanal",
+        "fileSize": 142538,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "suhwr"
+        ],
+        "tvTypes": [
+            "Anime",
+            "AnimeMovie",
+            "OVA"
+        ],
+        "version": 7,
+        "internalName": "Otakudesu",
+        "description": "Indonesian-subbed anime from Otakudesu",
+        "url": "https://raw.githubusercontent.com/suhwr/kanal/builds/Otakudesu.cs3",
+        "name": "Otakudesu"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=rebahin21.stream&sz=%size%",
+        "fileHash": "sha256-09920ad52db1b73f17df9b9a6e77e6e79111c183768516cfc12d865fc3880a73",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/suhwr/kanal",
+        "fileSize": 123631,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "suhwr"
+        ],
+        "tvTypes": [
+            "Movie",
+            "TvSeries",
+            "AsianDrama"
+        ],
+        "version": 2,
+        "internalName": "Rebahin",
+        "description": "Indonesian-subbed movies and series from Rebahin",
+        "url": "https://raw.githubusercontent.com/suhwr/kanal/builds/Rebahin.cs3",
+        "name": "Rebahin"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=samehadaku.li&sz=%size%",
+        "fileHash": "sha256-37bb3227f5932084d0678c184eb6f4d5c67dad3142c5b4f972925ead0e547ee2",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/suhwr/kanal",
+        "fileSize": 126231,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "suhwr"
+        ],
+        "tvTypes": [
+            "Anime",
+            "AnimeMovie",
+            "OVA"
+        ],
+        "version": 6,
+        "internalName": "Samehadaku",
+        "description": "Indonesian-subbed anime from Samehadaku",
+        "url": "https://raw.githubusercontent.com/suhwr/kanal/builds/Samehadaku.cs3",
+        "name": "Samehadaku"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=x6.sokuja.uk&sz=%size%",
+        "fileHash": "sha256-efe4505f234f0fe70c5fc15c229420af38397965ddd2bc25ec36bc4c8958c6c7",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/suhwr/kanal",
+        "fileSize": 143081,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "suhwr"
+        ],
+        "tvTypes": [
+            "Anime",
+            "AnimeMovie",
+            "OVA"
+        ],
+        "version": 7,
+        "internalName": "Sokuja",
+        "description": "Indonesian-subbed anime from Sokuja",
+        "url": "https://raw.githubusercontent.com/suhwr/kanal/builds/Sokuja.cs3",
+        "name": "Sokuja"
+    }
+]
