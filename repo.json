@@ -1,0 +1,6 @@
+{
+  "name": "My CloudStream",
+  "description": "Provider pribadi",
+  "manifestVersion": 1,
+  "pluginLists": ["https://raw.githubusercontent.com/suhwr/my-cloudstream/builds/plugins.json"]
+}
