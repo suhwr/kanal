@@ -1,6 +1,6 @@
-# shiro-ext
+# kanal
 
-Personal [CloudStream](https://github.com/recloudstream/cloudstream) extension repository with Indonesian anime providers.
+Extension repository for [CloudStream](https://github.com/recloudstream/cloudstream) with Indonesian streaming providers.
 
 ## Providers
 
@@ -14,7 +14,7 @@ Personal [CloudStream](https://github.com/recloudstream/cloudstream) extension r
 In CloudStream, go to **Settings → Extensions → Add repository** and paste:
 
 ```
-https://raw.githubusercontent.com/suhwr/shiro-ext/master/repo.json
+https://raw.githubusercontent.com/suhwr/kanal/master/repo.json
 ```
 
 Then install the providers from the repository list. They are tagged as Indonesian (`id`), so make sure that language is enabled in the extension filter.

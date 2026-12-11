@@ -1,6 +1,6 @@
 {
-  "name": "Shiro Extensions",
-  "description": "Indonesian anime providers",
+  "name": "Kanal",
+  "description": "Indonesian streaming providers",
   "manifestVersion": 1,
-  "pluginLists": ["https://raw.githubusercontent.com/suhwr/shiro-ext/builds/plugins.json"]
+  "pluginLists": ["https://raw.githubusercontent.com/suhwr/kanal/builds/plugins.json"]
 }
