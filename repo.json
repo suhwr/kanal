@@ -1,6 +1,6 @@
 {
-  "name": "My CloudStream",
+  "name": "Shiro Extensions",
   "description": "Indonesian anime providers",
   "manifestVersion": 1,
-  "pluginLists": ["https://raw.githubusercontent.com/suhwr/my-cloudstream/builds/plugins.json"]
+  "pluginLists": ["https://raw.githubusercontent.com/suhwr/shiro-ext/builds/plugins.json"]
 }
