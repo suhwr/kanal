@@ -1,0 +1,156 @@
+[
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=alqanime.net&sz=%size%",
+        "fileHash": "sha256-fe8e5c25c34c9dba411721eacf2fe264ab7b4471ba2daf8fb6fb37864b75aab0",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/suhwr/kanal",
+        "fileSize": 52050,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "suhwr"
+        ],
+        "tvTypes": [
+            "Anime",
+            "AnimeMovie",
+            "OVA"
+        ],
+        "version": 3,
+        "internalName": "Alqanime",
+        "description": "Indonesian-subbed anime from Alqanime",
+        "url": "https://raw.githubusercontent.com/suhwr/kanal/builds/Alqanime.cs3",
+        "name": "Alqanime"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=animasu.love&sz=%size%",
+        "fileHash": "sha256-61d8a646b414a2f0f5c920f6642998c00777e6ab25753e02b89480a858422062",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/suhwr/kanal",
+        "fileSize": 52148,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "suhwr"
+        ],
+        "tvTypes": [
+            "Anime",
+            "AnimeMovie",
+            "OVA"
+        ],
+        "version": 3,
+        "internalName": "Animasu",
+        "description": "Indonesian-subbed anime from Animasu",
+        "url": "https://raw.githubusercontent.com/suhwr/kanal/builds/Animasu.cs3",
+        "name": "Animasu"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=kuramanime.ing&sz=%size%",
+        "fileHash": "sha256-208ae36d9831290f057e813a4e0893eac880538d57ccc2a2af98c144920c8cd5",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/suhwr/kanal",
+        "fileSize": 72419,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "suhwr"
+        ],
+        "tvTypes": [
+            "Anime",
+            "AnimeMovie",
+            "OVA"
+        ],
+        "version": 4,
+        "internalName": "Kuramanime",
+        "description": "Indonesian-subbed anime from Kuramanime",
+        "url": "https://raw.githubusercontent.com/suhwr/kanal/builds/Kuramanime.cs3",
+        "name": "Kuramanime"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=kuronime.sbs&sz=%size%",
+        "fileHash": "sha256-5cab71d0c71fec1c3394d29717ae8aa4c6d26372a10556c7eb340eb14be82f3a",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/suhwr/kanal",
+        "fileSize": 68625,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "suhwr"
+        ],
+        "tvTypes": [
+            "Anime",
+            "AnimeMovie",
+            "OVA"
+        ],
+        "version": 3,
+        "internalName": "Kuronime",
+        "description": "Indonesian-subbed anime from Kuronime",
+        "url": "https://raw.githubusercontent.com/suhwr/kanal/builds/Kuronime.cs3",
+        "name": "Kuronime"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=otakudesu.blog&sz=%size%",
+        "fileHash": "sha256-e9e2e8a1a80c3ad74368ae7f74f7b9ee0c0150cf59c19c18b491af7536867ced",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/suhwr/kanal",
+        "fileSize": 71436,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "suhwr"
+        ],
+        "tvTypes": [
+            "Anime",
+            "AnimeMovie",
+            "OVA"
+        ],
+        "version": 4,
+        "internalName": "Otakudesu",
+        "description": "Indonesian-subbed anime from Otakudesu",
+        "url": "https://raw.githubusercontent.com/suhwr/kanal/builds/Otakudesu.cs3",
+        "name": "Otakudesu"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=samehadaku.li&sz=%size%",
+        "fileHash": "sha256-9f9f923796cb9fa1486e2640dc5c1a434453bd6f07ed3e82579e502d09c6a935",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/suhwr/kanal",
+        "fileSize": 52012,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "suhwr"
+        ],
+        "tvTypes": [
+            "Anime",
+            "AnimeMovie",
+            "OVA"
+        ],
+        "version": 3,
+        "internalName": "Samehadaku",
+        "description": "Indonesian-subbed anime from Samehadaku",
+        "url": "https://raw.githubusercontent.com/suhwr/kanal/builds/Samehadaku.cs3",
+        "name": "Samehadaku"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=x6.sokuja.uk&sz=%size%",
+        "fileHash": "sha256-a53ddae36f095cd7a1098c8b941f8c70ccb447e095ee692e2cdeb25c4809d89c",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/suhwr/kanal",
+        "fileSize": 70375,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "suhwr"
+        ],
+        "tvTypes": [
+            "Anime",
+            "AnimeMovie",
+            "OVA"
+        ],
+        "version": 4,
+        "internalName": "Sokuja",
+        "description": "Indonesian-subbed anime from Sokuja",
+        "url": "https://raw.githubusercontent.com/suhwr/kanal/builds/Sokuja.cs3",
+        "name": "Sokuja"
+    }
+]
