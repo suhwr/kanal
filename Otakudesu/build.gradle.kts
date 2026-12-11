@@ -1,7 +1,7 @@
 version = 1
 
 cloudstream {
-    description = "Anime sub Indo dari Otakudesu"
+    description = "Indonesian-subbed anime from Otakudesu"
     authors = listOf("suhwr")
     status = 1
     tvTypes = listOf("Anime", "AnimeMovie", "OVA")

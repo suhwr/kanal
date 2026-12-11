@@ -59,7 +59,7 @@ object SokujaParser {
         return runCatching { URI(base).resolve(r).toString() }.getOrDefault(r)
     }
 
-    /** Ambil URL gambar asli dari URL `_next/image?url=...`. */
+    /** Unwraps the original image URL from a `_next/image?url=...` URL. */
     fun cleanImg(base: String, raw: String?): String? {
         val r = raw?.trim().orEmpty()
         if (r.isEmpty()) return null
@@ -70,7 +70,7 @@ object SokujaParser {
         return resolve(base, r)
     }
 
-    /** URL halaman anime dari slug episode: `/x-episode-3-subtitle-indonesia/` → `/anime/x-subtitle-indonesia/`. */
+    /** Anime page URL from an episode slug: `/x-episode-3-subtitle-indonesia/` → `/anime/x-subtitle-indonesia/`. */
     fun animeUrlFromEpisode(base: String, episodeUrl: String): String {
         val slug = episodeUrl.trimEnd('/').substringAfterLast('/').replace(epSlug, "")
         return "$base/anime/$slug/"
@@ -96,7 +96,7 @@ object SokujaParser {
                 cleanImg(base, TextClean.extractImgSrc(a.selectFirst("img"))), ep)
         }.distinctBy { it.url }
 
-    /** Link ke halaman seri dari halaman episode. */
+    /** Link to the series page from an episode page. */
     fun seriesLink(base: String, doc: Document): String? =
         doc.select("a[href*='/anime/']").map { it.attr("href") }.firstOrNull { !badAnimeHref.containsMatchIn(it) }
             ?.let { resolve(base, it) }
@@ -161,7 +161,7 @@ object SokujaParser {
     fun parseMirrors(json: String): List<Mirror> =
         mapper.readValue<MirrorsApi>(json).mirrors.filter { !it.embedUrl.isNullOrBlank() }
 
-    /** iframe player (tanpa iklan) + link download ke host yang punya extractor. */
+    /** Player iframes (ads skipped) plus download links to hosts with built-in extractors. */
     fun parsePageLinks(base: String, doc: Document): List<String> {
         val frames = doc.select("iframe[src], embed[src]").map { it.attr("src") }
             .filter { it.isNotBlank() && "ads" !in it && "banner" !in it }

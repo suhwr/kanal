@@ -11,10 +11,10 @@ import org.junit.Test
 class OtakudesuParserTest {
     private val base = "https://otakudesu.blog/"
 
-    // Fixture halaman yang diblok dari IP luar negeri disimpan manual; tes dilewati kalau belum ada.
+    // Pages blocked for non-Indonesian IPs are saved by hand; tests are skipped until the fixture exists.
     private fun fixture(name: String): Document {
         val res = javaClass.getResource("/otakudesu/$name")
-        assumeTrue("fixture $name belum ada", res != null)
+        assumeTrue("missing fixture $name", res != null)
         return Jsoup.parse(res!!.readText(), base)
     }
 

@@ -11,7 +11,7 @@ class Otakudesu : MainAPI() {
     override var lang = "id"
     override val hasMainPage = true
     override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie, TvType.OVA)
-    override val mainPage = mainPageOf("$mainUrl/ongoing-anime/page/" to "Sedang Tayang")
+    override val mainPage = mainPageOf("$mainUrl/ongoing-anime/page/" to "Ongoing")
 
     private val redirectHosts = Regex("desustream|desudrive|link\\.|safelink", RegexOption.IGNORE_CASE)
     private val finalHosts = Regex("pixeldrain|gofile|mediafire|mega\\.nz|drive\\.google|krakenfiles|hxfile", RegexOption.IGNORE_CASE)

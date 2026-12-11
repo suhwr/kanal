@@ -13,7 +13,7 @@ class Sokuja : MainAPI() {
     override var lang = "id"
     override val hasMainPage = true
     override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie, TvType.OVA)
-    override val mainPage = mainPageOf("$mainUrl/" to "Rilisan Terbaru")
+    override val mainPage = mainPageOf("$mainUrl/" to "Latest Releases")
 
     private fun AnimeItem.toResponse() = newAnimeSearchResponse(title, url, TvType.Anime) { posterUrl = poster }
 
