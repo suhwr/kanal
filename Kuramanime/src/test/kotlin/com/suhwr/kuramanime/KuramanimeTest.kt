@@ -70,4 +70,22 @@ class KuramanimeTest {
         assertEquals("$base/anime/5178/zhu-xian-zuizhong-ji/episode/19", d.episodes.last().url)
         assertTrue(d.episodes.all { it.name == "Episode ${it.number}" })
     }
+
+    @Test fun `auth script with async functions and block scoping`() {
+        // The real script declares its loaders with `async function` and uses let/const, which Rhino
+        // rejected before the keyword was dropped and ES6 mode was set.
+        val script = """
+            const parts = ['ab', 'cd'];
+            window['jLoad' + 'Secure'] = async function f(sel, url, opts, cb) {
+                let key = parts.join('');
+                $(sel).load(url, { authorization: key + '-456' });
+            };
+        """
+        assertEquals("abcd-456", AuthScript.authorization(script))
+        assertFalse(AuthScript.prepare(script).contains("async"))
+    }
+
+    @Test fun `auth script failure gives null instead of throwing`() {
+        assertEquals(null, AuthScript.authorization("this is not javascript ((("))
+    }
 }

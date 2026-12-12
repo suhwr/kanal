@@ -76,17 +76,32 @@ class Kuramanime : MainAPI() {
         val pageNumber = tokens.checkEpUrl?.let { url ->
             runCatching { app.get(url, referer = data, cookies = cookies).text.trim().trim('"', '\'', ' ') }.getOrNull()
         }?.ifBlank { null } ?: "1"
-        val script = app.get(URI(origin + "/").resolve(tokens.authJsUrl ?: "/storage/leviathan.js?v=1448").toString(), referer = data, cookies = cookies).text
-        val authorization = AuthScript.authorization(script) ?: return false
+        val script = runCatching {
+            app.get(URI("$origin/").resolve(tokens.authJsUrl ?: "/storage/leviathan.js").toString(), referer = data, cookies = cookies).text
+        }.getOrNull()
 
-        val target = "$data?${URLEncoder.encode(mix.pageTokenKey, "UTF-8")}=${URLEncoder.encode(pageToken, "UTF-8")}" +
-            "&${URLEncoder.encode(mix.streamServerKey, "UTF-8")}=kuramadrive&page=${URLEncoder.encode(pageNumber, "UTF-8")}"
-        val html = app.post(target, data = mapOf("authorization" to authorization), referer = data, cookies = cookies,
-            headers = mapOf("X-Requested-With" to "XMLHttpRequest", "X-CSRF-TOKEN" to tokens.csrf)).text
+        suspend fun player(authorization: String): String {
+            val target = "$data?${URLEncoder.encode(mix.pageTokenKey, "UTF-8")}=${URLEncoder.encode(pageToken, "UTF-8")}" +
+                "&${URLEncoder.encode(mix.streamServerKey, "UTF-8")}=kuramadrive&page=${URLEncoder.encode(pageNumber, "UTF-8")}"
+            return app.post(target, data = mapOf("authorization" to authorization), referer = data, cookies = cookies,
+                headers = mapOf("X-Requested-With" to "XMLHttpRequest", "X-CSRF-TOKEN" to tokens.csrf, "Origin" to origin)).text
+        }
 
+        // The token from running the site's script first, then a value checked to work on 2026-12-12, in case
+        // the script stops running in Rhino.
+        val candidates = listOfNotNull(script?.let { AuthScript.authorization(it) }, KNOWN_AUTHORIZATION).distinct()
+        var html = ""
+        for (authorization in candidates) {
+            html = player(authorization)
+            if (KuramanimeParser.player(html).first.isNotEmpty()) break
+        }
         val (streams, downloads) = KuramanimeParser.player(html)
         streams.forEach { s -> emitDirect(name, "Kuramadrive", s.url, "$origin/", s.label, callback) }
         downloads.amap { d -> runCatching { emitLink(name, d.url, data, d.label, subtitleCallback, callback) } }
         return streams.isNotEmpty() || downloads.isNotEmpty()
+    }
+
+    companion object {
+        private const val KNOWN_AUTHORIZATION = "kJuHHkaqcBFXiGMHQf6bJw8YAyDcwGD8Ur"
     }
 }

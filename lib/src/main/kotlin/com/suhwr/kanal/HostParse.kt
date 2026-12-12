@@ -117,7 +117,7 @@ object HostParse {
 /** Hosts that only work in a browser (captcha, client-side decryption) or are just link lists. */
 private val unplayable = Regex(
     "(?i)//(?:[^/]*\\.)?(?:mega\\.nz|mega\\.co\\.nz|vikingfile\\.com|vik1ngf1le\\.[a-z]+|buzzheavier\\.com|mirrored\\.to|" +
-        "letsupload\\.[a-z]+|zippyshare\\.com|abyssplayer\\.com|abysscdn\\.com|hydrax\\.net|playhydrax\\.com|short\\.icu)/"
+        "letsupload\\.[a-z]+|transfer\\.it|zippyshare\\.com|abyssplayer\\.com|abysscdn\\.com|hydrax\\.net|playhydrax\\.com|short\\.icu)/"
 )
 
 /** True when [url] is a host that cannot play inside CloudStream, so it is not offered at all. */

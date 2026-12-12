@@ -108,8 +108,15 @@ suspend fun emitLink(
                 }
             }
             h == "pixeldrain.com" || h == "pixeldrain.dev" -> {
-                val id = Regex("/(?:u|l|api/file)/([A-Za-z0-9]+)").find(url)?.groupValues?.get(1)
-                if (id != null) direct("Pixeldrain", Video("https://pixeldrain.com/api/file/$id"), "https://pixeldrain.com/", type = ExtractorLinkType.VIDEO)
+                // /u/<id> is a single file, /d/<id> a file in a user's filesystem; each has its own API path.
+                Regex("/(u|d|api/file|api/filesystem)/([A-Za-z0-9]+)").find(url)?.let { m ->
+                    val api = if (m.groupValues[1] == "d" || m.groupValues[1] == "api/filesystem") "filesystem" else "file"
+                    direct("Pixeldrain", Video("https://pixeldrain.com/api/$api/${m.groupValues[2]}"), "https://pixeldrain.com/", type = ExtractorLinkType.VIDEO)
+                }
+            }
+            h == "dropbox.com" || h.endsWith(".dropbox.com") -> {
+                val file = Regex("([?&])dl=0").replace(url, "$1dl=1").let { if ("dl=1" in it) it else it + (if ('?' in it) "&" else "?") + "dl=1" }
+                direct("Dropbox", Video(file), null, type = ExtractorLinkType.VIDEO)
             }
             h.startsWith("desustream.") && url.contains("/dstream/") -> {
                 HostParse.desustream(app.get(url, referer = referer).text)?.let { direct("Desustream", it, url) }

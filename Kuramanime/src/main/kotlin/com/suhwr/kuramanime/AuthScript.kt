@@ -14,17 +14,29 @@ object AuthScript {
         var ${'$'} = function () { return { load: function (u, d) { if (d) __auth = String(d.authorization); } }; };
     """
 
-    fun authorization(script: String): String? {
+    private val asyncFunction = Regex("""\basync\s+function\b""")
+
+    /**
+     * Rhino cannot parse `async function`. The script awaits nothing, so the functions behave the same as
+     * plain ones and the keyword is dropped.
+     */
+    fun prepare(script: String): String = asyncFunction.replace(KuramanimeParser.untamper(script), "function")
+
+    /** The token, or null when the script cannot run (Rhino missing, script changed). */
+    fun authorization(script: String): String? = try {
         val cx = Context.enter()
-        return try {
+        try {
             @Suppress("DEPRECATION")
             cx.optimizationLevel = -1
+            cx.languageVersion = Context.VERSION_ES6
             val scope = cx.initSafeStandardObjects()
-            cx.evaluateString(scope, PRELUDE + "\n" + KuramanimeParser.untamper(script), "auth.js", 1, null)
+            cx.evaluateString(scope, PRELUDE + "\n" + prepare(script), "auth.js", 1, null)
             cx.evaluateString(scope, "window.jLoadSecure('.anime_vid_player', 'http://localhost', {}, null); __auth", "call.js", 1, null)
             (scope.get("__auth", scope) as? CharSequence)?.toString()?.takeIf { it.isNotBlank() && it != "undefined" && it != "null" }
         } finally {
             Context.exit()
         }
+    } catch (e: Throwable) {
+        null
     }
 }
