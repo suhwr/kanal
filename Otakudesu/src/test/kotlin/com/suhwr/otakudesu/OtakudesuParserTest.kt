@@ -5,18 +5,14 @@ import org.jsoup.nodes.Document
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
+import com.suhwr.kanal.Quality
 import org.junit.Test
 
 class OtakudesuParserTest {
     private val base = "https://otakudesu.blog/"
 
-    // Pages blocked for non-Indonesian IPs are saved by hand; tests are skipped until the fixture exists.
-    private fun fixture(name: String): Document {
-        val res = javaClass.getResource("/otakudesu/$name")
-        assumeTrue("missing fixture $name", res != null)
-        return Jsoup.parse(res!!.readText(), base)
-    }
+    private fun fixture(name: String): Document =
+        Jsoup.parse(javaClass.getResource("/otakudesu/$name")!!.readText(), base)
 
     @Test fun `searchUrl encodes query`() =
         assertEquals("https://otakudesu.blog/?s=one+piece&post_type=anime", OtakudesuParser.searchUrl("https://otakudesu.blog", "one piece"))
@@ -29,6 +25,12 @@ class OtakudesuParserTest {
         assertEquals("Drop", boruto.status)
         assertTrue(boruto.poster!!.startsWith("https://"))
         assertEquals(r.size, r.map { it.url }.distinct().size)
+    }
+
+    @Test fun `completed list parses`() {
+        val doc = fixture("complete.html")
+        assertTrue(OtakudesuParser.parseOngoing(doc).size >= 10)
+        assertTrue(OtakudesuParser.hasNextPage(doc))
     }
 
     @Test fun `ongoing parses items with episode label`() {
@@ -85,5 +87,32 @@ class OtakudesuParserTest {
         val l = OtakudesuParser.parseEpisodeLinks(doc, "https://otakudesu.blog/episode/x/")
         assertEquals(listOf("https://desustream.info/dstream/a"), l.players)
         assertEquals(listOf(DownloadItem("Mp4 720p", "Mega", "https://link.desustream.com/?id=1")), l.downloads)
+    }
+
+    @Test fun `episode page lists mirrors per resolution`() {
+        val doc = fixture("episode.html")
+        val mirrors = OtakudesuParser.parseMirrors(doc)
+        assertTrue(mirrors.size >= 4)
+        assertTrue(mirrors.all { Quality.height(it.quality) != null && it.host.isNotBlank() })
+        assertTrue(mirrors.all { it.payload.keys.containsAll(listOf("id", "i", "q")) })
+        assertEquals(setOf("480p", "720p"), mirrors.map { it.quality }.toSet() intersect setOf("480p", "720p"))
+        val actions = OtakudesuParser.ajaxActions(doc)!!
+        assertEquals(32, actions.nonce.length)
+        assertEquals(32, actions.mirror.length)
+        assertTrue(actions.nonce != actions.mirror)
+    }
+
+    @Test fun `download links carry resolution`() {
+        val l = OtakudesuParser.parseEpisodeLinks(fixture("episode.html"), "https://otakudesu.blog/episode/x/")
+        assertTrue(l.downloads.all { Quality.height(it.quality) != null })
+    }
+
+    @Test fun `mirror response and desustream player`() {
+        val html = java.util.Base64.getEncoder().encodeToString("""<iframe src="https://desustream.com/dstream/a/index.php?id=1"></iframe>""".toByteArray())
+        assertEquals("https://desustream.com/dstream/a/index.php?id=1", OtakudesuParser.mirrorFrame(html))
+        assertEquals("https://v.example/a.mp4?x=1&y=2",
+            OtakudesuParser.desuVideo("""<video controls><source src="https://v.example/a.mp4?x=1&amp;y=2" type="video/mp4"></video>"""))
+        assertEquals("https://archive.org/download/a/b.mp4",
+            OtakudesuParser.desuVideo("""jwplayer("x").setup({sources:[{file:"https://archive.org/download/a/b.mp4"}]})"""))
     }
 }

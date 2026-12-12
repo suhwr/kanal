@@ -6,7 +6,12 @@ Extension repository for [CloudStream](https://github.com/recloudstream/cloudstr
 
 | Provider | Site | Content |
 |---|---|---|
+| Alqanime | alqanime.net | Indonesian-subbed anime |
+| Animasu | animasu.love | Indonesian-subbed anime |
+| Kuramanime | kuramanime.ing | Indonesian-subbed anime |
+| Kuronime | kuronime.sbs | Indonesian-subbed anime |
 | Otakudesu | otakudesu.blog | Indonesian-subbed anime |
+| Samehadaku | samehadaku.li | Indonesian-subbed anime |
 | Sokuja | x6.sokuja.uk | Indonesian-subbed anime |
 
 ## Install
@@ -31,11 +36,11 @@ To build locally you need JDK 17 and the Android SDK:
 
 ## Project layout
 
-Each provider is its own Gradle module (`Otakudesu/`, `Sokuja/`):
+Each provider is its own Gradle module (`Otakudesu/`, `Kuronime/`, ...):
 
 - `*Parser.kt`: turns the site's HTML/JSON into plain data classes. It has no CloudStream dependency, so it is unit tested against saved pages in `src/test/resources`.
 - `<Name>.kt`: the CloudStream `MainAPI` that fetches pages and maps the parsed data.
-- `TextClean.kt`: title and text cleanup helpers.
+- `lib/`: code shared by every provider: text cleanup, resolution labels for links, and a parser and base provider for sites on the common WordPress anime theme.
 
 Video links are resolved with CloudStream's built-in extractors.
 

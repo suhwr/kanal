@@ -44,6 +44,10 @@ subprojects {
     android {
         namespace = "com.suhwr.${project.name.lowercase()}"
 
+        // Shared helpers in lib/ are compiled into every provider.
+        sourceSets.getByName("main").java.srcDir(rootProject.file("lib/src/main/kotlin"))
+        sourceSets.getByName("test").java.srcDir(rootProject.file("lib/src/test/kotlin"))
+
         defaultConfig {
             minSdk = 21
             compileSdkVersion(35)

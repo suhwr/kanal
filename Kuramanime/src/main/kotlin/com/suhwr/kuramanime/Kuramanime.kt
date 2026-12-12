@@ -1,0 +1,91 @@
+package com.suhwr.kuramanime
+
+import com.lagradost.cloudstream3.*
+import com.lagradost.cloudstream3.utils.ExtractorLink
+import com.suhwr.kanal.Card
+import com.suhwr.kanal.emitDirect
+import com.suhwr.kanal.emitLink
+import java.net.URI
+import java.net.URLEncoder
+
+class Kuramanime : MainAPI() {
+    override var mainUrl = "https://v20.kuramanime.ing"
+    override var name = "Kuramanime"
+    override var lang = "id"
+    override val hasMainPage = true
+    override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie, TvType.OVA)
+    override val mainPage = mainPageOf(
+        "$mainUrl/quick/ongoing?order_by=updated&page=" to "Ongoing",
+        "$mainUrl/quick/finished?order_by=updated&page=" to "Completed",
+        "$mainUrl/quick/ongoing?order_by=popular&page=" to "Popular Ongoing",
+        "$mainUrl/quick/movie?order_by=updated&page=" to "Movies",
+    )
+
+    private fun Card.toResponse() = newAnimeSearchResponse(title, url, TvType.Anime) { posterUrl = poster }
+
+    override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
+        val doc = app.get(request.data + page, referer = "$mainUrl/").document
+        return newHomePageResponse(request.name, KuramanimeParser.cards(doc).map { it.toResponse() }, KuramanimeParser.hasNext(doc))
+    }
+
+    override suspend fun search(query: String): List<SearchResponse> {
+        val doc = app.get("$mainUrl/anime?search=${URLEncoder.encode(query, "UTF-8")}&page=1", referer = "$mainUrl/").document
+        return KuramanimeParser.cards(doc).map { it.toResponse() }
+    }
+
+    override suspend fun load(url: String): LoadResponse {
+        val d = KuramanimeParser.detail(app.get(url, referer = "$mainUrl/").document)
+        val typeText = d.type.orEmpty().lowercase()
+        val type = when {
+            "movie" in typeText -> TvType.AnimeMovie
+            Regex("ova|ona|special").containsMatchIn(typeText) -> TvType.OVA
+            else -> TvType.Anime
+        }
+        val statusText = d.status.orEmpty().lowercase()
+        return newAnimeLoadResponse(d.title, url, type) {
+            posterUrl = d.poster
+            plot = d.synopsis
+            tags = d.genres
+            showStatus = when {
+                "sedang tayang" in statusText || "ongoing" in statusText -> ShowStatus.Ongoing
+                "selesai" in statusText || "completed" in statusText || "finished" in statusText -> ShowStatus.Completed
+                else -> null
+            }
+            score = Score.from10(d.score)
+            addEpisodes(DubStatus.Subbed, d.episodes.map { e -> newEpisode(e.url) { name = e.name; episode = e.number } })
+        }
+    }
+
+    override suspend fun loadLinks(
+        data: String,
+        isCasting: Boolean,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit,
+    ): Boolean {
+        val first = app.get(data, referer = "$mainUrl/")
+        val cookies = first.cookies.toMutableMap()
+        val doc = first.document
+        val origin = runCatching { URI(data).let { "${it.scheme}://${it.host}" } }.getOrDefault(mainUrl)
+        val tokens = KuramanimeParser.tokens(doc) ?: return false
+
+        val mix = KuramanimeParser.mixConfig(app.get("$origin/assets/js/${tokens.kk}.js", referer = data, cookies = cookies).text) ?: return false
+        val authUrl = "$origin/" + (mix.authRoutePrefix + mix.authRoute).trimStart('/')
+        val pageToken = app.get(authUrl, referer = data, cookies = cookies,
+            headers = mapOf("X-Fuck-ID" to "${mix.authKey}:${mix.authToken}")).text.trim()
+        val pageNumber = tokens.checkEpUrl?.let { url ->
+            runCatching { app.get(url, referer = data, cookies = cookies).text.trim().trim('"', '\'', ' ') }.getOrNull()
+        }?.ifBlank { null } ?: "1"
+        val script = app.get(URI(origin + "/").resolve(tokens.authJsUrl ?: "/storage/leviathan.js?v=1448").toString(), referer = data, cookies = cookies).text
+        val authorization = AuthScript.authorization(script) ?: return false
+
+        val target = "$data?${URLEncoder.encode(mix.pageTokenKey, "UTF-8")}=${URLEncoder.encode(pageToken, "UTF-8")}" +
+            "&${URLEncoder.encode(mix.streamServerKey, "UTF-8")}=kuramadrive&page=${URLEncoder.encode(pageNumber, "UTF-8")}"
+        val html = app.post(target, data = mapOf("authorization" to authorization), referer = data, cookies = cookies,
+            headers = mapOf("X-Requested-With" to "XMLHttpRequest", "X-CSRF-TOKEN" to tokens.csrf)).text
+
+        val (streams, downloads) = KuramanimeParser.player(html)
+        streams.forEach { s -> emitDirect(name, "Kuramadrive", s.url, "$origin/", s.label, callback) }
+        downloads.amap { d -> runCatching { emitLink(name, d.url, data, d.label, subtitleCallback, callback) } }
+        return streams.isNotEmpty() || downloads.isNotEmpty()
+    }
+}

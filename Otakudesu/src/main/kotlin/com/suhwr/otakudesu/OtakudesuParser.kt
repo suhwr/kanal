@@ -1,8 +1,10 @@
 package com.suhwr.otakudesu
 
+import com.suhwr.kanal.TextClean
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import java.net.URLEncoder
+import java.util.Base64
 
 object OtakudesuParser {
     private val epNum = Regex("episode-(\\d+)")
@@ -75,4 +77,36 @@ object OtakudesuParser {
         }.distinctBy { it.url }
         return EpisodeLinks(players, downloads)
     }
+
+    private val nonceAction = Regex("data:\\{action:\"([0-9a-f]{32})\"\\}")
+    private val mirrorAction = Regex("nonce:[^,]+,action:\"([0-9a-f]{32})\"")
+    private val payloadField = Regex("\"(\\w+)\"\\s*:\\s*\"?([^\",}]*)\"?")
+    private val videoSource = Regex("<source[^>]+src=\"([^\"]+)\"")
+    private val fileField = Regex("file\\s*:\\s*\"([^\"]+)\"")
+    private val iframe = Regex("src=\"([^\"]+)\"")
+
+    fun ajaxActions(doc: Document): AjaxActions? {
+        val script = doc.select("script").joinToString("\n") { it.data() }
+        val nonce = nonceAction.find(script)?.groupValues?.get(1) ?: return null
+        val mirror = mirrorAction.find(script)?.groupValues?.get(1) ?: return null
+        return AjaxActions(nonce, mirror)
+    }
+
+    fun parseMirrors(doc: Document): List<MirrorItem> = doc.select("div.mirrorstream ul").flatMap { ul ->
+        val quality = ul.className().removePrefix("m")
+        ul.select("a[data-content]").mapNotNull { a ->
+            val json = runCatching { String(Base64.getDecoder().decode(a.attr("data-content"))) }.getOrNull() ?: return@mapNotNull null
+            val payload = payloadField.findAll(json).associate { it.groupValues[1] to it.groupValues[2] }
+            if (payload.isEmpty()) null else MirrorItem(quality, TextClean.cleanText(a.text()), payload)
+        }
+    }
+
+    /** The iframe URL inside the base64 HTML that the mirror request returns. */
+    fun mirrorFrame(base64Html: String): String? = runCatching {
+        iframe.find(String(Base64.getDecoder().decode(base64Html)))?.groupValues?.get(1)
+    }.getOrNull()
+
+    /** The video file inside a desustream player page (`<source src>` or a `file:"..."` setting). */
+    fun desuVideo(html: String): String? =
+        (videoSource.find(html) ?: fileField.find(html))?.groupValues?.get(1)?.replace("&amp;", "&")
 }

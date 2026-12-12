@@ -1,11 +1,9 @@
 package com.suhwr.sokuja
 
+import com.suhwr.kanal.emitDirect
+import com.suhwr.kanal.emitLink
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.ExtractorLink
-import com.lagradost.cloudstream3.utils.ExtractorLinkType
-import com.lagradost.cloudstream3.utils.getQualityFromName
-import com.lagradost.cloudstream3.utils.loadExtractor
-import com.lagradost.cloudstream3.utils.newExtractorLink
 
 class Sokuja : MainAPI() {
     override var mainUrl = "https://x6.sokuja.uk"
@@ -79,19 +77,15 @@ class Sokuja : MainAPI() {
                 found = true
                 runCatching {
                     if (m.isDirect) {
-                        val server = m.serverName?.ifBlank { null } ?: "SOKUJA"
-                        callback(newExtractorLink(name, "$server ${m.quality.orEmpty()}".trim(), url, ExtractorLinkType.VIDEO) {
-                            referer = "$mainUrl/"
-                            quality = getQualityFromName(m.quality)
-                        })
+                        emitDirect(name, m.serverName?.ifBlank { null } ?: "SOKUJA", url, "$mainUrl/", m.quality, callback)
                     } else {
-                        loadExtractor(url, data, subtitleCallback, callback)
+                        emitLink(name, url, data, m.quality, subtitleCallback, callback)
                     }
                 }
             }
         }
         val others = SokujaParser.parsePageLinks(mainUrl, doc)
-        others.amap { u -> runCatching { loadExtractor(u, data, subtitleCallback, callback) } }
+        others.amap { u -> runCatching { emitLink(name, u, data, null, subtitleCallback, callback) } }
         return found || others.isNotEmpty()
     }
 }

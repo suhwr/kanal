@@ -1,4 +1,4 @@
-package com.suhwr.otakudesu
+package com.suhwr.kanal
 
 import org.jsoup.Jsoup
 import org.junit.Assert.assertEquals

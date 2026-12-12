@@ -1,4 +1,4 @@
-package com.suhwr.otakudesu
+package com.suhwr.kanal
 
 import org.jsoup.nodes.Element
 

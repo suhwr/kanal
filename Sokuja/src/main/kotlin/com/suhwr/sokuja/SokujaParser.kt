@@ -1,5 +1,6 @@
 package com.suhwr.sokuja
 
+import com.suhwr.kanal.TextClean
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
