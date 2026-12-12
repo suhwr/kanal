@@ -6,6 +6,7 @@ import com.suhwr.kanal.Source
 import com.suhwr.kanal.TextClean
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
+import org.jsoup.nodes.Element
 
 data class KuraDetail(
     val title: String,
@@ -108,9 +109,10 @@ object KuramanimeParser {
         val downloads = doc.select("#animeDownloadLink h6").flatMap { h6 ->
             val label = TextClean.cleanText(h6.text())
             val links = mutableListOf<Source>()
-            var el = h6.nextElementSibling()
+            var el: Element? = h6.nextElementSibling()
             while (el != null && el.tagName() != "h6") {
-                (if (el.`is`("a[href]")) listOf(el) else el.select("a[href]")).forEach { links += Source(it.attr("href"), label) }
+                val anchors: List<Element> = if (el.`is`("a[href]")) listOf(el) else el.select("a[href]").toList()
+                anchors.forEach { a: Element -> links += Source(a.attr("href"), label) }
                 el = el.nextElementSibling()
             }
             links
