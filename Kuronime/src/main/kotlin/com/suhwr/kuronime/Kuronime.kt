@@ -2,6 +2,7 @@ package com.suhwr.kuronime
 
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.ExtractorLink
+import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.suhwr.kanal.Card
 import com.suhwr.kanal.emitDirect
 import com.suhwr.kanal.emitLink
@@ -91,7 +92,8 @@ class Kuronime : MainAPI() {
         }
 
         val stream = call("stream", "stream", emptyMap())?.let { KuronimeParser.stream(it) } ?: return false
-        stream.hls?.let { emitDirect(name, "Kuronime VIP", it, "$mainUrl/", null, callback) }
+        // The playlist URL has no .m3u8 suffix, so the type is set explicitly.
+        stream.hls?.let { emitDirect(name, "Kuronime VIP", it, "$mainUrl/", null, callback, ExtractorLinkType.M3U8) }
         stream.downloads.amap { dl ->
             runCatching {
                 val json = call("mirror", "mirror", mapOf("kind" to "download", "host" to dl.host, "label" to dl.label))

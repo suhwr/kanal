@@ -34,12 +34,17 @@ data class MixConfig(
 
 object KuramanimeParser {
     private val epNumber = Regex("/episode/(\\d+)")
+    private val episodePath = Regex("/episode/[^/?#]*.*$")
+    
+    /** Series page URL from a card or episode URL (`/anime/<id>/<slug>/episode/<n>` -> `/anime/<id>/<slug>`). */
+    fun animeUrl(url: String): String = url.replace(episodePath, "").trimEnd('/')
 
     private fun bg(el: org.jsoup.nodes.Element?): String? =
         el?.attr("data-setbg")?.ifBlank { null } ?: TextClean.extractImgSrc(el?.selectFirst("img"))
 
     fun cards(doc: Document): List<Card> = doc.select("div.product__item").mapNotNull { item ->
-        val url = item.selectFirst("a[href]")?.absUrl("href")?.ifBlank { null } ?: return@mapNotNull null
+        // Ongoing cards link to the latest episode; the series page is what CloudStream loads.
+        val url = item.selectFirst("a[href]")?.absUrl("href")?.ifBlank { null }?.let { animeUrl(it) } ?: return@mapNotNull null
         val title = TextClean.cleanTitle(item.selectFirst(".product__item__text h5 a, .product__item__text h5")?.text())
             .ifBlank { return@mapNotNull null }
         val label = TextClean.cleanText(item.selectFirst(".product__item__pic .ep")?.text()).ifBlank { null }
@@ -55,12 +60,7 @@ object KuramanimeParser {
                 TextClean.cleanText(li.selectFirst(".col-9")?.text())
         }
         fun field(vararg keys: String) = keys.firstNotNullOfOrNull { k -> fields.entries.firstOrNull { it.key.startsWith(k) }?.value?.ifBlank { null } }
-        val list = doc.selectFirst("#episodeLists")?.attr("data-content").orEmpty()
-        val episodes = Jsoup.parse(list, doc.location()).select("a[href*='/episode/']").mapNotNull { a ->
-            val url = a.absUrl("href").ifBlank { a.attr("href") }.ifBlank { return@mapNotNull null }
-            val number = epNumber.find(url)?.groupValues?.get(1)?.toIntOrNull()
-            Ep(TextClean.cleanEpisodeTitle(a.text(), title, number).ifBlank { "Episode $number" }, url, number)
-        }.distinctBy { it.url }.sortedWith(compareBy(nullsLast()) { it.number })
+        val episodes = episodes(doc)
         return KuraDetail(
             title,
             bg(doc.selectFirst(".anime__details__pic")),
@@ -71,6 +71,29 @@ object KuramanimeParser {
             field("skor", "score")?.let { Regex("\\d+(?:\\.\\d+)?").find(it)?.value },
             episodes,
         )
+    }
+
+    /**
+     * Episodes from the list popover. It shows one page of about 13 episodes, plus "first" and "latest"
+     * shortcuts; when there are more pages, every number between first and latest is listed using the same
+     * URL pattern, which saves fetching each page.
+     */
+    fun episodes(doc: Document): List<Ep> {
+        val list = doc.selectFirst("#episodeLists")?.attr("data-content").orEmpty()
+        val popover = Jsoup.parse(list, doc.location())
+        val anchors = popover.select("a[href*='/episode/']").mapNotNull { a ->
+            val url = a.absUrl("href").ifBlank { a.attr("href") }.ifBlank { return@mapNotNull null }
+            val number = epNumber.find(url)?.groupValues?.get(1)?.toIntOrNull() ?: return@mapNotNull null
+            number to url
+        }.distinctBy { it.second }
+        val paged = popover.selectFirst("a.page__link__episode") != null
+        val numbered = if (paged && anchors.isNotEmpty()) {
+            val first = anchors.minOf { it.first }
+            val latest = anchors.maxOf { it.first }
+            val sample = anchors.first().second
+            (first..latest).map { n -> n to sample.replace(epNumber, "/episode/$n") }
+        } else anchors
+        return numbered.distinctBy { it.second }.sortedBy { it.first }.map { (n, url) -> Ep("Episode $n", url, n) }
     }
 
     fun tokens(doc: Document): EpisodeTokens? {

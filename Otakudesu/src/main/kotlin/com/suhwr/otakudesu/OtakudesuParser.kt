@@ -81,8 +81,6 @@ object OtakudesuParser {
     private val nonceAction = Regex("data:\\{action:\"([0-9a-f]{32})\"\\}")
     private val mirrorAction = Regex("nonce:[^,]+,action:\"([0-9a-f]{32})\"")
     private val payloadField = Regex("\"(\\w+)\"\\s*:\\s*\"?([^\",}]*)\"?")
-    private val videoSource = Regex("<source[^>]+src=\"([^\"]+)\"")
-    private val fileField = Regex("file\\s*:\\s*\"([^\"]+)\"")
     private val iframe = Regex("src=\"([^\"]+)\"")
 
     fun ajaxActions(doc: Document): AjaxActions? {
@@ -105,8 +103,4 @@ object OtakudesuParser {
     fun mirrorFrame(base64Html: String): String? = runCatching {
         iframe.find(String(Base64.getDecoder().decode(base64Html)))?.groupValues?.get(1)
     }.getOrNull()
-
-    /** The video file inside a desustream player page (`<source src>` or a `file:"..."` setting). */
-    fun desuVideo(html: String): String? =
-        (videoSource.find(html) ?: fileField.find(html))?.groupValues?.get(1)?.replace("&amp;", "&")
 }

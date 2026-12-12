@@ -16,6 +16,9 @@ class KuramanimeTest {
         val list = KuramanimeParser.cards(doc("list.html"))
         assertTrue(list.size >= 10)
         assertTrue(list.all { it.url.startsWith("$base/anime/") && it.title.isNotBlank() && it.poster?.startsWith("http") == true })
+        // Cards on the ongoing list point at the latest episode; they must open the series page.
+        assertTrue(list.none { it.url.contains("/episode/") })
+        assertEquals("$base/anime/5242/shuiro-no-kamen", KuramanimeParser.animeUrl("$base/anime/5242/shuiro-no-kamen/episode/10"))
         assertTrue(KuramanimeParser.hasNext(doc("list.html")))
         assertTrue(KuramanimeParser.cards(doc("search.html")).isNotEmpty())
     }
@@ -59,5 +62,12 @@ class KuramanimeTest {
         val (streams, downloads) = KuramanimeParser.player(html)
         assertEquals(listOf(720, 480, null), streams.map { Quality.height(it.label) })
         assertEquals(listOf(720, 720, 480), downloads.map { Quality.height(it.label) })
+    }
+
+    @Test fun `paged episode list is filled from first to latest`() {
+        val d = KuramanimeParser.detail(Jsoup.parse(text("detail-paged.html"), "$base/anime/5178/zhu-xian-zuizhong-ji"))
+        assertEquals((1..19).toList(), d.episodes.map { it.number })
+        assertEquals("$base/anime/5178/zhu-xian-zuizhong-ji/episode/19", d.episodes.last().url)
+        assertTrue(d.episodes.all { it.name == "Episode ${it.number}" })
     }
 }

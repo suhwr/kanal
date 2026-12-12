@@ -34,7 +34,8 @@ class Kuramanime : MainAPI() {
     }
 
     override suspend fun load(url: String): LoadResponse {
-        val d = KuramanimeParser.detail(app.get(url, referer = "$mainUrl/").document)
+        val animeUrl = KuramanimeParser.animeUrl(url)
+        val d = KuramanimeParser.detail(app.get(animeUrl, referer = "$mainUrl/").document)
         val typeText = d.type.orEmpty().lowercase()
         val type = when {
             "movie" in typeText -> TvType.AnimeMovie
@@ -42,7 +43,7 @@ class Kuramanime : MainAPI() {
             else -> TvType.Anime
         }
         val statusText = d.status.orEmpty().lowercase()
-        return newAnimeLoadResponse(d.title, url, type) {
+        return newAnimeLoadResponse(d.title, animeUrl, type) {
             posterUrl = d.poster
             plot = d.synopsis
             tags = d.genres

@@ -107,12 +107,8 @@ class OtakudesuParserTest {
         assertTrue(l.downloads.all { Quality.height(it.quality) != null })
     }
 
-    @Test fun `mirror response and desustream player`() {
+    @Test fun `mirror response gives the player iframe`() {
         val html = java.util.Base64.getEncoder().encodeToString("""<iframe src="https://desustream.com/dstream/a/index.php?id=1"></iframe>""".toByteArray())
         assertEquals("https://desustream.com/dstream/a/index.php?id=1", OtakudesuParser.mirrorFrame(html))
-        assertEquals("https://v.example/a.mp4?x=1&y=2",
-            OtakudesuParser.desuVideo("""<video controls><source src="https://v.example/a.mp4?x=1&amp;y=2" type="video/mp4"></video>"""))
-        assertEquals("https://archive.org/download/a/b.mp4",
-            OtakudesuParser.desuVideo("""jwplayer("x").setup({sources:[{file:"https://archive.org/download/a/b.mp4"}]})"""))
     }
 }

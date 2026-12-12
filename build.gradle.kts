@@ -47,6 +47,7 @@ subprojects {
         // Shared helpers in lib/ are compiled into every provider.
         sourceSets.getByName("main").java.srcDir(rootProject.file("lib/src/main/kotlin"))
         sourceSets.getByName("test").java.srcDir(rootProject.file("lib/src/test/kotlin"))
+        sourceSets.getByName("test").resources.srcDir(rootProject.file("lib/src/test/resources"))
 
         defaultConfig {
             minSdk = 21

@@ -1,25 +1,51 @@
 package com.suhwr.kanal
 
 import com.lagradost.cloudstream3.SubtitleFile
+import com.lagradost.cloudstream3.USER_AGENT
+import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.Qualities
 import com.lagradost.cloudstream3.utils.loadExtractor
 import com.lagradost.cloudstream3.utils.newExtractorLink
+import java.net.URI
 
-/** Sends a playable file URL straight to the player, labelled with the resolution from [label]. */
-suspend fun emitDirect(source: String, name: String, url: String, referer: String, label: String?, callback: (ExtractorLink) -> Unit) {
-    val type = if (url.contains(".m3u8", ignoreCase = true)) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
-    val quality = Quality.height(label)
-    callback(newExtractorLink(source, listOfNotNull(name, quality?.let { "${it}p" }).joinToString(" "), url, type) {
-        this.referer = referer
-        this.quality = quality ?: Qualities.Unknown.value
+/**
+ * Sends a playable file URL straight to the player. [name] is the server name only: CloudStream shows the
+ * resolution next to it from [label], so it is not repeated in the name.
+ */
+suspend fun emitDirect(
+    source: String,
+    name: String,
+    url: String,
+    referer: String?,
+    label: String?,
+    callback: (ExtractorLink) -> Unit,
+    type: ExtractorLinkType? = null,
+    headers: Map<String, String> = emptyMap(),
+) {
+    val linkType = type ?: if (Regex("(?i)\\.m3u8|/hls\\d?/|master\\.txt").containsMatchIn(url)) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
+    callback(newExtractorLink(source, name, url, linkType) {
+        if (referer != null) this.referer = referer
+        this.quality = Quality.height(label) ?: Qualities.Unknown.value
+        if (headers.isNotEmpty()) this.headers = headers
     })
 }
 
+private fun host(url: String) = runCatching { URI(url).host.orEmpty().lowercase().removePrefix("www.") }.getOrDefault("")
+
+private fun origin(url: String) = runCatching { URI(url).let { "${it.scheme}://${it.host}" } }.getOrDefault(url)
+
+private fun hostName(url: String): String {
+    val h = host(url).substringBeforeLast('.').substringAfterLast('.')
+    return h.replaceFirstChar { it.uppercase() }.ifBlank { "Server" }
+}
+
 /**
- * Resolves [url] with CloudStream's built-in extractors. When an extractor cannot tell the resolution,
- * the one from the site's own [label] (e.g. "720p") is used instead. Direct video files are passed through.
+ * Resolves a player or file-host [url] into playable links. Hosts whose built-in CloudStream extractor no longer
+ * matches the site are handled here; the rest go to CloudStream's extractors, and pages none of them know are
+ * searched for a jwplayer/video source. Links keep the resolution from the site's own [label] when the host
+ * does not tell it.
  */
 suspend fun emitLink(
     source: String,
@@ -29,13 +55,73 @@ suspend fun emitLink(
     subtitleCallback: (SubtitleFile) -> Unit,
     callback: (ExtractorLink) -> Unit,
 ): Boolean {
-    if (Quality.isDirectVideo(url)) {
-        emitDirect(source, source, url, referer, label, callback)
-        return true
-    }
-    val quality = Quality.height(label)
-    return loadExtractor(url, referer, subtitleCallback) { link ->
-        if (quality != null && (link.quality == Qualities.Unknown.value || link.quality <= 0)) link.quality = quality
+    if (!url.startsWith("http") || isUnplayableUrl(url)) return false
+    val siteQuality = Quality.height(label)
+    var found = false
+    val emit: (ExtractorLink) -> Unit = { link ->
+        if (siteQuality != null && (link.quality == Qualities.Unknown.value || link.quality <= 0)) link.quality = siteQuality
+        found = true
         callback(link)
     }
+    suspend fun direct(name: String, video: Video, ref: String?, headers: Map<String, String> = emptyMap(), type: ExtractorLinkType? = null) =
+        emitDirect(source, name, video.url, ref, video.label?.takeIf { Quality.height(it) != null } ?: label, emit, type, headers)
+
+    if (Quality.isDirectVideo(url)) {
+        direct(hostName(url), Video(url), referer)
+        return true
+    }
+    val h = host(url)
+    runCatching {
+        when {
+            h == "blogger.com" || h.endsWith(".blogger.com") -> {
+                // The googlevideo links are tied to the user agent that loaded the page.
+                val ua = mapOf("User-Agent" to USER_AGENT)
+                HostParse.blogger(app.get(url, referer = referer, headers = ua).text).forEach { direct("Blogger", it, null, ua) }
+            }
+            h == "acefile.co" -> {
+                val id = Regex("/(?:f|d|file|download|player)/(\\d+)").find(url)?.groupValues?.get(1)
+                if (id != null) {
+                    val player = "https://acefile.co/player/$id"
+                    val local = HostParse.acefilePlayer(app.get(player, referer = referer).text)
+                    if (local != null) {
+                        val localUrl = URI(player).resolve(local).toString()
+                        HostParse.acefileSources(app.get(localUrl, referer = player).text).forEach { v ->
+                            direct("Acefile", v.copy(url = URI(localUrl).resolve(v.url).toString()), localUrl, type = ExtractorLinkType.VIDEO)
+                        }
+                    }
+                }
+            }
+            h == "mp4upload.com" -> {
+                val id = Regex("mp4upload\\.com/(?:embed-)?([a-z0-9]{12})").find(url)?.groupValues?.get(1)
+                val embed = if (id != null) "https://www.mp4upload.com/embed-$id.html" else url
+                HostParse.mp4upload(app.get(embed, referer = referer).text)?.let { direct("Mp4Upload", it, "https://www.mp4upload.com/") }
+            }
+            h == "yourupload.com" -> {
+                val embed = url.replace("/watch/", "/embed/")
+                HostParse.yourupload(app.get(embed, referer = referer).text)?.let { direct("YourUpload", it, embed) }
+            }
+            h == "filedon.co" -> {
+                val slug = Regex("/(?:view|embed|d|f)/([A-Za-z0-9]+)").find(url)?.groupValues?.get(1)
+                if (slug != null) {
+                    val embed = "https://filedon.co/embed/$slug"
+                    HostParse.filedon(app.get(embed, referer = referer).text)?.let { direct("Filedon", it, embed) }
+                }
+            }
+            h == "pixeldrain.com" || h == "pixeldrain.dev" -> {
+                val id = Regex("/(?:u|l|api/file)/([A-Za-z0-9]+)").find(url)?.groupValues?.get(1)
+                if (id != null) direct("Pixeldrain", Video("https://pixeldrain.com/api/file/$id"), "https://pixeldrain.com/", type = ExtractorLinkType.VIDEO)
+            }
+            h.startsWith("desustream.") && url.contains("/dstream/") -> {
+                HostParse.desustream(app.get(url, referer = referer).text)?.let { direct("Desustream", it, url) }
+            }
+            else -> {
+                loadExtractor(url, referer, subtitleCallback, emit)
+                if (!found) {
+                    // Unknown or renamed host: look for the player's sources on the page itself.
+                    HostParse.jwSources(app.get(url, referer = referer).text).take(4).forEach { direct(hostName(url), it, "${origin(url)}/") }
+                }
+            }
+        }
+    }
+    return found
 }

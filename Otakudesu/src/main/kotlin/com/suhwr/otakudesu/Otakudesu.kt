@@ -2,7 +2,6 @@ package com.suhwr.otakudesu
 
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.ExtractorLink
-import com.suhwr.kanal.emitDirect
 import com.suhwr.kanal.emitLink
 import java.net.URI
 
@@ -18,9 +17,9 @@ class Otakudesu : MainAPI() {
     )
 
     private val ajax get() = "$mainUrl/wp-admin/admin-ajax.php"
+    private val xhr = mapOf("X-Requested-With" to "XMLHttpRequest")
     private val redirectHosts = Regex("desustream|desudrive|link\\.|safelink", RegexOption.IGNORE_CASE)
     private val finalHosts = Regex("pixeldrain|gofile|mediafire|mega\\.nz|drive\\.google|krakenfiles|hxfile|acefile|odfiles", RegexOption.IGNORE_CASE)
-    private val desuPlayer = Regex("desustream\\.[a-z]+/dstream/", RegexOption.IGNORE_CASE)
 
     private fun AnimeItem.toResponse() = newAnimeSearchResponse(title, url, TvType.Anime) { posterUrl = poster }
 
@@ -80,28 +79,19 @@ class Otakudesu : MainAPI() {
         // Streaming servers, one per resolution and host.
         val players: List<Pair<String, String?>> = if (mirrors.isNotEmpty() && actions != null) {
             val nonce = runCatching {
-                app.post(ajax, data = mapOf("action" to actions.nonce), referer = data).parsed<AjaxData>().data
+                app.post(ajax, data = mapOf("action" to actions.nonce), referer = data, headers = xhr).parsed<AjaxData>().data
             }.getOrNull()
             if (nonce == null) emptyList() else mirrors.amap { m ->
                 runCatching {
                     val body = m.payload + mapOf("nonce" to nonce, "action" to actions.mirror)
-                    val html = app.post(ajax, data = body, referer = data).parsed<AjaxData>().data
+                    val html = app.post(ajax, data = body, referer = data, headers = xhr).parsed<AjaxData>().data
                     OtakudesuParser.mirrorFrame(html)?.let { it to m.quality }
                 }.getOrNull()
             }.filterNotNull()
         } else emptyList()
         val streams = players.ifEmpty { links.players.map { it to null } }
 
-        streams.amap { (url, quality) ->
-            runCatching {
-                if (desuPlayer.containsMatchIn(url)) {
-                    val video = OtakudesuParser.desuVideo(app.get(url, referer = "$mainUrl/").text)
-                    if (video != null) emitDirect(name, "Desustream", video, "$mainUrl/", quality, callback)
-                } else {
-                    emitLink(name, url, data, quality, subtitleCallback, callback)
-                }
-            }
-        }
+        streams.amap { (url, quality) -> runCatching { emitLink(name, url, "$mainUrl/", quality, subtitleCallback, callback) } }
         links.downloads.amap { dl ->
             runCatching { emitLink(name, resolveRedirect(dl.url), data, dl.quality, subtitleCallback, callback) }
         }

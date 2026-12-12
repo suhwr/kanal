@@ -44,4 +44,11 @@ class SamehadakuParserTest {
         assertTrue(sources.all { it.url.startsWith("http") })
 
     }
+
+    @Test fun `download links carry their resolution`() {
+        val sources = Theme.sources(doc("episode-downloads.html"), base)
+        val downloads = sources.filter { "pixeldrain" in it.url || "acefile" in it.url || "gofile" in it.url }
+        assertTrue(downloads.isNotEmpty())
+        assertTrue(downloads.filter { "gofile" !in it.url }.all { Quality.height(it.label) != null })
+    }
 }
