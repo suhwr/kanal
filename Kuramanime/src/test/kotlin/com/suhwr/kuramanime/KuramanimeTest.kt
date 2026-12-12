@@ -88,4 +88,10 @@ class KuramanimeTest {
     @Test fun `auth script failure gives null instead of throwing`() {
         assertEquals(null, AuthScript.authorization("this is not javascript ((("))
     }
+
+    @Test fun `endless script is stopped by the time limit`() {
+        val start = System.currentTimeMillis()
+        assertEquals(null, AuthScript.authorization("while (true) {}"))
+        assertTrue(System.currentTimeMillis() - start < 15_000)
+    }
 }

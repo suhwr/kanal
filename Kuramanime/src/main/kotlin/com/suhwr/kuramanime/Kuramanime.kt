@@ -76,10 +76,6 @@ class Kuramanime : MainAPI() {
         val pageNumber = tokens.checkEpUrl?.let { url ->
             runCatching { app.get(url, referer = data, cookies = cookies).text.trim().trim('"', '\'', ' ') }.getOrNull()
         }?.ifBlank { null } ?: "1"
-        val script = runCatching {
-            app.get(URI("$origin/").resolve(tokens.authJsUrl ?: "/storage/leviathan.js").toString(), referer = data, cookies = cookies).text
-        }.getOrNull()
-
         suspend fun player(authorization: String): String {
             val target = "$data?${URLEncoder.encode(mix.pageTokenKey, "UTF-8")}=${URLEncoder.encode(pageToken, "UTF-8")}" +
                 "&${URLEncoder.encode(mix.streamServerKey, "UTF-8")}=kuramadrive&page=${URLEncoder.encode(pageNumber, "UTF-8")}"
@@ -87,17 +83,21 @@ class Kuramanime : MainAPI() {
                 headers = mapOf("X-Requested-With" to "XMLHttpRequest", "X-CSRF-TOKEN" to tokens.csrf, "Origin" to origin)).text
         }
 
-        // The token from running the site's script first, then a value checked to work on 2026-12-12, in case
-        // the script stops running in Rhino.
-        val candidates = listOfNotNull(script?.let { AuthScript.authorization(it) }, KNOWN_AUTHORIZATION).distinct()
-        var html = ""
-        for (authorization in candidates) {
-            html = player(authorization)
-            if (KuramanimeParser.player(html).first.isNotEmpty()) break
+        // A token checked to work on 2026-12-12 first: it is instant. Only when the site rejects it is the
+        // site's own token script run (with a time limit), since the token may have changed.
+        var html = player(KNOWN_AUTHORIZATION)
+        if (KuramanimeParser.player(html).first.isEmpty()) {
+            val script = runCatching {
+                app.get(URI("$origin/").resolve(tokens.authJsUrl ?: "/storage/leviathan.js").toString(), referer = data, cookies = cookies).text
+            }.getOrNull()
+            val computed = script?.let { AuthScript.authorization(it) }
+            if (computed != null && computed != KNOWN_AUTHORIZATION) html = player(computed)
         }
         val (streams, downloads) = KuramanimeParser.player(html)
         streams.forEach { s -> emitDirect(name, "Kuramadrive", s.url, "$origin/", s.label, callback) }
-        downloads.amap { d -> runCatching { emitLink(name, d.url, data, d.label, subtitleCallback, callback) } }
+        // Kuramadrive download pages hold the same files as the streams above.
+        downloads.filterNot { "kuramadrive." in it.url }
+            .amap { d -> runCatching { emitLink(name, d.url, data, d.label, subtitleCallback, callback) } }
         return streams.isNotEmpty() || downloads.isNotEmpty()
     }
 
