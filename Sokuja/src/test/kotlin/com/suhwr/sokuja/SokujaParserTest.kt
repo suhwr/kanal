@@ -57,4 +57,12 @@ class SokujaParserTest {
 
     @Test fun `next image url unwrapped`() =
         assertEquals("https://gbr.sokuja.uk/a.jpg", SokujaParser.cleanImg(base, "/_next/image?url=https%3A%2F%2Fgbr.sokuja.uk%2Fa.jpg&w=640&q=75"))
+
+    @Test fun `catalog list cards`() {
+        val doc = org.jsoup.Jsoup.parse(javaClass.getResource("/sokuja/list.html")!!.readText(), "https://x6.sokuja.uk/")
+        val items = SokujaParser.parseList("https://x6.sokuja.uk", doc)
+        assertTrue(items.size >= 10)
+        assertTrue(items.all { it.url.startsWith("https://x6.sokuja.uk/anime/") && !it.url.contains("list-mode") && it.title.isNotBlank() })
+        assertTrue(SokujaParser.hasNextList(doc, 1))
+    }
 }

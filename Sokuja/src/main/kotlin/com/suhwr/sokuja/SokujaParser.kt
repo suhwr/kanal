@@ -97,6 +97,17 @@ object SokujaParser {
                 cleanImg(base, TextClean.extractImgSrc(a.selectFirst("img"))), ep)
         }.distinctBy { it.url }
 
+    /** Series cards on the `/anime/` catalog pages. */
+    fun parseList(base: String, doc: Document): List<AnimeItem> =
+        doc.select("a[href*='/anime/']").mapNotNull { a ->
+            val href = a.attr("href")
+            if (badAnimeHref.containsMatchIn(href)) return@mapNotNull null
+            val title = TextClean.cleanTitle(a.selectFirst("h3")?.text()).ifBlank { return@mapNotNull null }
+            AnimeItem(title, resolve(base, href), cleanImg(base, TextClean.extractImgSrc(a.selectFirst("img"))), null)
+        }.distinctBy { it.url }
+
+    fun hasNextList(doc: Document, page: Int): Boolean = doc.select("a[href*='page=${page + 1}']").isNotEmpty()
+
     /** Link to the series page from an episode page. */
     fun seriesLink(base: String, doc: Document): String? =
         doc.select("a[href*='/anime/']").map { it.attr("href") }.firstOrNull { !badAnimeHref.containsMatchIn(it) }

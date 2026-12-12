@@ -11,13 +11,24 @@ class Sokuja : MainAPI() {
     override var lang = "id"
     override val hasMainPage = true
     override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie, TvType.OVA)
-    override val mainPage = mainPageOf("$mainUrl/" to "Latest Releases")
+    override val mainPage = mainPageOf(
+        "$mainUrl/" to "Latest Releases",
+        "$mainUrl/anime/?status=ongoing&order=update&page=" to "Ongoing",
+        "$mainUrl/anime/?status=completed&order=update&page=" to "Completed",
+        "$mainUrl/anime/?order=popular&page=" to "Popular",
+        "$mainUrl/anime/?type=movie&order=update&page=" to "Movies",
+    )
 
     private fun AnimeItem.toResponse() = newAnimeSearchResponse(title, url, TvType.Anime) { posterUrl = poster }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        val doc = app.get(request.data, referer = mainUrl).document
-        return newHomePageResponse(request.name, SokujaParser.parseLatest(mainUrl, doc).map { it.toResponse() }, false)
+        if (!request.data.endsWith("page=")) {
+            val doc = app.get(request.data, referer = mainUrl).document
+            return newHomePageResponse(request.name, SokujaParser.parseLatest(mainUrl, doc).map { it.toResponse() }, false)
+        }
+        val doc = app.get(request.data + page, referer = mainUrl).document
+        return newHomePageResponse(request.name, SokujaParser.parseList(mainUrl, doc).map { it.toResponse() },
+            SokujaParser.hasNextList(doc, page))
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
