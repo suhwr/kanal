@@ -14,6 +14,7 @@ class AniMetaTest {
         assertEquals("black clover s2", AniMeta.normalize("Black Clover S2 Sub Indo"))
         assertEquals("overlord s2", AniMeta.normalize("Overlord II"))
         assertEquals("shuiro no kamen", AniMeta.normalize("Shuiro no Kamen!"))
+        assertEquals("", AniMeta.normalize("ブラッククローバー"))
     }
 
     @Test fun `picks the same show among seasons and movies`() {

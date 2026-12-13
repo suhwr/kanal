@@ -87,7 +87,8 @@ object AniMeta {
         val want = normalize(title)
         if (want.isEmpty()) return null
         fun rank(m: Media): Int {
-            val names = m.titles.map { normalize(it) }
+            // Titles in Japanese script normalize to nothing; they must not match everything.
+            val names = m.titles.map { normalize(it) }.filter { it.length >= 3 }
             var r = when {
                 names.any { it == want } -> 0
                 names.any { it.startsWith(want) || want.startsWith(it) } -> 10
