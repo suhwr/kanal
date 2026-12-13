@@ -1,5 +1,9 @@
 package com.suhwr.kuramanime
 
+import com.suhwr.kanal.EpRef
+import com.suhwr.kanal.applyMeta
+import com.suhwr.kanal.episodesWithMeta
+import com.suhwr.kanal.loadMeta
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.suhwr.kanal.Card
@@ -43,6 +47,7 @@ class Kuramanime : MainAPI() {
             else -> TvType.Anime
         }
         val statusText = d.status.orEmpty().lowercase()
+        val meta = loadMeta(d.title)
         return newAnimeLoadResponse(d.title, animeUrl, type) {
             posterUrl = d.poster
             plot = d.synopsis
@@ -53,7 +58,8 @@ class Kuramanime : MainAPI() {
                 else -> null
             }
             score = Score.from10(d.score)
-            addEpisodes(DubStatus.Subbed, d.episodes.map { e -> newEpisode(e.url) { name = e.name; episode = e.number } })
+            addEpisodes(DubStatus.Subbed, episodesWithMeta(d.episodes.map { EpRef(it.url, it.name, it.number) }, meta))
+            applyMeta(meta)
         }
     }
 

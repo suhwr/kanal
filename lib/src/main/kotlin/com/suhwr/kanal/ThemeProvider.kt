@@ -38,18 +38,17 @@ abstract class ThemeProvider : MainAPI() {
                 if (seriesInfo.episodes.isNotEmpty()) { doc = series; pageUrl = it; info = seriesInfo }
             }
         }
-        val episodes = when {
-            info.episodes.isNotEmpty() -> info.episodes.map { e -> newEpisode(e.url) { name = e.name; episode = e.number } }
+        val meta = loadMeta(info.title)
+        val refs = when {
+            info.episodes.isNotEmpty() -> info.episodes.map { EpRef(it.url, it.name, it.number) }
             else -> {
                 val blocks = Theme.downloadBlocks(doc)
                 if (blocks.isNotEmpty()) blocks.mapIndexed { i, (title, _) ->
-                    newEpisode("$pageUrl#$i") {
-                        name = title.ifBlank { "Episode ${i + 1}" }
-                        episode = Regex("\\d+").find(title)?.value?.toIntOrNull() ?: (i + 1)
-                    }
-                }.sortedWith(compareBy(nullsLast()) { it.episode }) else listOf(newEpisode(pageUrl) { name = info.title })
+                    EpRef("$pageUrl#$i", title.ifBlank { "Episode ${i + 1}" }, Regex("\\d+").find(title)?.value?.toIntOrNull() ?: (i + 1))
+                } else listOf(EpRef(pageUrl, info.title, null))
             }
         }
+        val episodes = episodesWithMeta(refs, meta)
         val typeText = info.type.orEmpty().lowercase()
         val type = when {
             "movie" in typeText -> TvType.AnimeMovie
@@ -68,6 +67,7 @@ abstract class ThemeProvider : MainAPI() {
             }
             score = Score.from10(info.score)
             addEpisodes(DubStatus.Subbed, episodes)
+            applyMeta(meta)
         }
     }
 
