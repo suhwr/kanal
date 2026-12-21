@@ -93,4 +93,21 @@ class NekopoiParserTest {
         val streams = NekopoiParser.parseStreamUrls(doc)
         assertTrue(streams.isNotEmpty() && streams.all { it.startsWith("https://") })
     }
+
+    @Test fun `2d, 3d, and cosplay posts parse title, poster, and stream iframes`() {
+        for ((file, expectedHost) in listOf(
+            "post-2d.html" to "playmogo.com",
+            "post-3d.html" to "playmogo.com",
+            "post-cosplay.html" to "playmogo.com",
+        )) {
+            val doc = fixture(file)
+            assertFalse(file, NekopoiParser.isSeriesPage(doc))
+            val p = NekopoiParser.parsePost(doc, "https://nekopoi.care/$file")
+            assertTrue(file, p.title.isNotBlank())
+            assertTrue(file, p.poster?.startsWith("https://") == true)
+            val streams = NekopoiParser.parseStreamUrls(doc)
+            assertTrue(file, streams.size >= 2)
+            assertTrue(file, streams.any { expectedHost in it })
+        }
+    }
 }

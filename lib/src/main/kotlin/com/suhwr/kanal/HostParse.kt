@@ -10,6 +10,9 @@ import java.util.Base64
 /** A video file or playlist found on a host page, with the resolution label the host gives it. */
 data class Video(val url: String, val label: String? = null)
 
+/** Parsed DoodStream embed details when the page serves a `pass_md5` endpoint. */
+data class DoodEmbed(val passMd5: String, val token: String, val label: String? = null)
+
 /** Page parsing for the video hosts the providers link to. No network here, so it is unit tested on saved pages. */
 object HostParse {
     private val mapper = jacksonObjectMapper()
@@ -111,6 +114,28 @@ object HostParse {
         val m3u8 = params["src"]?.trim()?.ifBlank { null } ?: return null
         val title = params["title"]?.trim()?.ifBlank { null }
         return Video(m3u8, title)
+    }
+
+    private val doodPassMd5 = Regex("""/pass_md5/[^'"\s<>]+""")
+    private val doodToken = Regex("""\?token=([A-Za-z0-9_-]+)""")
+    private val doodChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+
+    /**
+     * DoodStream & mirror embeds (`playmogo.com`, `my3cloud.com`, `dood.*`, ...): extracts the `/pass_md5/...`
+     * endpoint, token, and resolution label from `<title>`. Returns null when the page has no `pass_md5` endpoint.
+     */
+    fun doodStream(html: String): DoodEmbed? {
+        val passMd5 = doodPassMd5.find(html)?.value ?: return null
+        val token = doodToken.find(html)?.groupValues?.get(1)
+            ?: passMd5.substringAfterLast('/').ifBlank { return null }
+        val title = Jsoup.parse(html).title().ifBlank { null }
+        return DoodEmbed(passMd5, token, title)
+    }
+
+    /** Builds the playable DoodStream URL from the `/pass_md5/` response prefix and token. */
+    fun doodVideoUrl(prefix: String, token: String, nowMs: Long = System.currentTimeMillis()): String {
+        val rand = (1..10).map { doodChars.random() }.joinToString("")
+        return "$prefix$rand?token=$token&expiry=$nowMs"
     }
 
     /**

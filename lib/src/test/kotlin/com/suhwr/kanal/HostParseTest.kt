@@ -61,6 +61,19 @@ class HostParseTest {
         assertEquals(360, Quality.height(v.label))
     }
 
+    @Test fun `doodstream extracts pass_md5 and token or returns null when gated`() {
+        val sample = """<html><head><title>Episode 01 [720P] - DoodStream.com</title></head><body><script>
+            $.get('/pass_md5/12345-abc/tok999', function(data){ return data + makePlay() + "?token=tok999&expiry=" + Date.now(); });
+            </script></body></html>"""
+        val d = HostParse.doodStream(sample)!!
+        assertEquals("/pass_md5/12345-abc/tok999", d.passMd5)
+        assertEquals("tok999", d.token)
+        assertEquals(720, Quality.height(d.label))
+        val url = HostParse.doodVideoUrl("https://cdn.example/video/", d.token, 1700000000000L)
+        assertTrue(url.startsWith("https://cdn.example/video/") && url.endsWith("?token=tok999&expiry=1700000000000"))
+        assertEquals(null, HostParse.doodStream(page("playmogo-turnstile.html")))
+    }
+
     @Test fun `unplayable hosts are skipped`() {
         assertTrue(isUnplayableUrl("https://mega.nz/embed/abc#key"))
         assertTrue(isUnplayableUrl("https://player.abyssplayer.com/k7UTm4clT"))

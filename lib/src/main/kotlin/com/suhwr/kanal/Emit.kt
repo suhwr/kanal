@@ -41,6 +41,12 @@ private fun hostName(url: String): String {
     return h.replaceFirstChar { it.uppercase() }.ifBlank { "Server" }
 }
 
+private val doodHosts = setOf(
+    "playmogo.com", "my3cloud.com", "doodstream.com", "d0000d.com", "d000d.com",
+    "d0o0d.com", "do0od.com", "ds2play.com", "ds2video.com", "myvidplay.com",
+    "doply.net", "vide0.net", "vvide0.com", "d-s.io",
+)
+
 /**
  * Resolves a player or file-host [url] into playable links. Hosts whose built-in CloudStream extractor no longer
  * matches the site are handled here; the rest go to CloudStream's extractors, and pages none of them know are
@@ -125,6 +131,19 @@ suspend fun emitLink(
                 HostParse.streamasia(app.get(url, referer = referer).text)?.let { v ->
                     val resolved = URI(url).resolve(v.url).toString()
                     direct("StreamAsia", v.copy(url = resolved), "${origin(url)}/", type = ExtractorLinkType.M3U8)
+                }
+            }
+            h in doodHosts || h.startsWith("dood.") -> {
+                val embed = url.replace("/d/", "/e/")
+                val html = app.get(embed, referer = referer).text
+                HostParse.doodStream(html)?.let { d ->
+                    val baseOrigin = origin(embed)
+                    val passUrl = URI(embed).resolve(d.passMd5).toString()
+                    val prefix = app.get(passUrl, referer = embed).text.trim()
+                    if (prefix.startsWith("http")) {
+                        val videoUrl = HostParse.doodVideoUrl(prefix, d.token)
+                        direct("DoodStream", Video(videoUrl, d.label), "$baseOrigin/", type = ExtractorLinkType.VIDEO)
+                    }
                 }
             }
             else -> {
