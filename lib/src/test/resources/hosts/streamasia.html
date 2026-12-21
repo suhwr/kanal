@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <title>Video Player</title>
+  <meta property="og:title" content="Video Player">
+  <meta property="og:type" content="video.other">
+  <link rel="prefetch" as="script" href="/player/js/hls.min.js">
+  <link rel="prefetch" as="image" href="/vid_k26qbiqg.jpg?v=8jReeQ5T0E">
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    body,html{width:100%;height:100%;overflow:hidden;background:#000}
+    iframe{width:100%;height:100%;border:none;display:block}
+  </style>
+</head>
+<body>
+  <iframe
+    src="/player/?v=3.0.32&id=vid_k26qbiqg&src=%2Fapi%2Ftg-stream%3Fbot%3D112%26m3u8%3DBQACAgUAAyEGAAMBVm6iUwACBxxrFlyJ-Zn06EuZF2kIxhq2T9JXMgACiyIAAu89sVTtRpyO-CWXXD0E%26vid%3Dvid_k26qbiqg%26u%3Daluphie%26p%3Dhv6g0.F5K5zper6RkSyc3W&title=Sare%20Tsuma%20wa%20Ubawaretai%20-%2002%20%5B360P%5D&pop=&vast=https%3A%2F%2Fgajukogyxywahu.com%2Fdo2%2F68f1adbd4c474c159e0b8a7e994310f7%2Fvast&ads=lite&adult=1&subid=aluphie&poster=%2Fvid_k26qbiqg.jpg%3Fv%3D8jReeQ5T0E&meta=1&has_sub=0&has_aud=0"
+    allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
+    allowfullscreen
+    loading="eager"
+    sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals allow-presentation allow-downloads"></iframe>
+  <!-- ⚡ FIX 01/12/2026 (Sai lầm 37): Cầu nối chụp khung hình Thumbnail.
+       Trang /e/ chỉ là wrapper chứa iframe lồng /player/ — listener chụp frame nằm ở player,
+       nên PHẢI relay REQUEST xuống dưới và RESULT ngược lên Portal, nếu không nút
+       "Save Current Frame" luôn timeout (webmaster báo không chụp được). -->
+  <script>
+  (function(){
+    var inner = document.querySelector('iframe');
+    if (!inner) return;
+    var innerReady = false;
+    var pendingRequest = false;
+
+    function sendDown() {
+      try { inner.contentWindow.postMessage({ type: 'REQUEST_VIDEO_FRAME_SNAPSHOT' }, '*'); } catch (_) {}
+    }
+    inner.addEventListener('load', function () {
+      innerReady = true;
+      if (pendingRequest) { pendingRequest = false; sendDown(); }
+    });
+    try {
+      if (inner.contentDocument && inner.contentDocument.readyState === 'complete') innerReady = true;
+    } catch (_) {}
+
+    window.addEventListener('message', function (e) {
+      var d = e.data;
+      if (!d || !d.type) return;
+      if (d.type === 'REQUEST_VIDEO_FRAME_SNAPSHOT') {
+        if (innerReady) sendDown(); else pendingRequest = true;
+        return;
+      }
+      if (d.type === 'VIDEO_FRAME_SNAPSHOT_RESULT') {
+        try { if (window.parent && window.parent !== window) window.parent.postMessage(d, '*'); } catch (_) {}
+      }
+    });
+  })();
+  </script>
+</body>
+</html>

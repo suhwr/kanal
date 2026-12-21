@@ -121,6 +121,12 @@ suspend fun emitLink(
             h.startsWith("desustream.") && url.contains("/dstream/") -> {
                 HostParse.desustream(app.get(url, referer = referer).text)?.let { direct("Desustream", it, url) }
             }
+            h == "streamasia.live" || h.endsWith(".streamasia.live") -> {
+                HostParse.streamasia(app.get(url, referer = referer).text)?.let { v ->
+                    val resolved = URI(url).resolve(v.url).toString()
+                    direct("StreamAsia", v.copy(url = resolved), "${origin(url)}/", type = ExtractorLinkType.M3U8)
+                }
+            }
             else -> {
                 loadExtractor(url, referer, subtitleCallback, emit)
                 if (!found) {

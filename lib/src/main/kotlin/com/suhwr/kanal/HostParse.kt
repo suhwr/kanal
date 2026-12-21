@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import org.jsoup.Jsoup
 import org.jsoup.parser.Parser
+import java.net.URLDecoder
 import java.util.Base64
 
 /** A video file or playlist found on a host page, with the resolution label the host gives it. */
@@ -95,6 +96,21 @@ object HostParse {
             ?: anyMedia.find(html)?.value
             ?: return null
         return Video(clean(url))
+    }
+
+    /** StreamAsia `/e/<id>` wrapper: an inner `/player/?...&src=<encoded-m3u8-path>&title=...` iframe. */
+    fun streamasia(html: String): Video? {
+        val iframeSrc = Jsoup.parse(html).selectFirst("iframe[src]")?.attr("src")?.trim() ?: return null
+        val query = iframeSrc.substringAfter('?', "").ifEmpty { return null }
+        val params = query.split('&').mapNotNull { part ->
+            val i = part.indexOf('=')
+            if (i <= 0) null else part.substring(0, i) to runCatching {
+                URLDecoder.decode(part.substring(i + 1), "UTF-8")
+            }.getOrDefault(part.substring(i + 1))
+        }.toMap()
+        val m3u8 = params["src"]?.trim()?.ifBlank { null } ?: return null
+        val title = params["title"]?.trim()?.ifBlank { null }
+        return Video(m3u8, title)
     }
 
     /**

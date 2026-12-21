@@ -55,6 +55,12 @@ class HostParseTest {
         assertTrue(vh.none { it.url.contains(".jpg") || it.url.contains(".png") })
     }
 
+    @Test fun `streamasia wrapper gives m3u8 path and quality label`() {
+        val v = HostParse.streamasia(page("streamasia.html"))!!
+        assertTrue(v.url, v.url.startsWith("/api/tg-stream?"))
+        assertEquals(360, Quality.height(v.label))
+    }
+
     @Test fun `unplayable hosts are skipped`() {
         assertTrue(isUnplayableUrl("https://mega.nz/embed/abc#key"))
         assertTrue(isUnplayableUrl("https://player.abyssplayer.com/k7UTm4clT"))

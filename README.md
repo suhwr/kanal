@@ -10,6 +10,7 @@ Extension repository for [CloudStream](https://github.com/recloudstream/cloudstr
 | Animasu | animasu.love | Indonesian-subbed anime |
 | Kuramanime | kuramanime.ing | Indonesian-subbed anime |
 | Kuronime | kuronime.sbs | Indonesian-subbed anime |
+| NekoPoi | nekopoi.care | Indonesian-subbed hentai & JAV (NSFW) |
 | Otakudesu | otakudesu.blog | Indonesian-subbed anime |
 | Samehadaku | samehadaku.li | Indonesian-subbed anime |
 | Sokuja | x6.sokuja.uk | Indonesian-subbed anime |
