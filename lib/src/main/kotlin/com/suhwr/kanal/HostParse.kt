@@ -180,11 +180,9 @@ object HostParse {
     /** KrakenFiles direct `<video><source src>` when available on the page itself. */
     fun krakenfilesDirect(html: String): Video? {
         val doc = Jsoup.parse(html)
-        val src = doc.selectFirst("video source[src], video[src]")
-            ?.let { it.attr("src").trim() }
-            ?.takeIf { it.isNotBlank() }
-            ?.let { if (it.startsWith("//")) "https:$it" else it }
-            ?: return null
+        val el = doc.selectFirst("video source[src], video[src]") ?: return null
+        val raw = el.attr("src").trim().ifBlank { return null }
+        val src = if (raw.startsWith("//")) "https:$raw" else raw
         val title = TextClean.cleanText(doc.selectFirst("h5.coin-name, .file-name")?.text()).ifBlank { doc.title().ifBlank { null } }
         return Video(clean(src), title)
     }
