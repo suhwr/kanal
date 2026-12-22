@@ -91,8 +91,8 @@ class Sokuja : MainAPI() {
             }.getOrDefault(emptyList())
         }.orEmpty()
         val others = SokujaParser.parsePageLinks(mainUrl, doc).filterNot { isUnplayableUrl(it) }
-        val tasks = (mirrors.map { m -> Triple(SokujaParser.resolve(mainUrl, m.embedUrl), m, true) } +
-            others.map { u -> Triple(u, null, false) })
+        val tasks = (mirrors.map { m -> Triple<String, Mirror?, Boolean>(SokujaParser.resolve(mainUrl, m.embedUrl), m, true) } +
+            others.map { u -> Triple<String, Mirror?, Boolean>(u, null, false) })
             .filterNot { isUnplayableUrl(it.first) }
             .distinctBy { it.first }
         tasks.amap { (url, mirror, isMirror) ->

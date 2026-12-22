@@ -257,8 +257,9 @@ object AniMeta {
             }
         }
         if (best == Int.MAX_VALUE) return Int.MAX_VALUE
-        if (year != null && media.year != null) {
-            val diff = abs(media.year - year)
+        val effectiveYear = year ?: extractYear(title)
+        if (effectiveYear != null && media.year != null) {
+            val diff = abs(media.year - effectiveYear)
             if (diff > 1) best += 6 else if (diff == 1) best += 2
         }
         best += when (media.format) {

@@ -33,7 +33,7 @@ object HostParse {
     private val mixdropWurl = Regex("""MDCore\.wurl\s*=\s*["']([^"']+)["']""")
     private val metaRefreshRegex = Regex("""(?i)<meta[^>]+http-equiv\s*=\s*["']?refresh["']?[^>]+content\s*=\s*["'][^"']*url\s*=\s*([^"'\s>]+)""")
     private val tapeAssign = Regex("""(?i)document\.getElementById\(\s*['"](?:no)?robotlink['"]\s*\)\.innerHTML\s*=\s*(.+?);""")
-    private val tapePart = Regex("""['"]([^'"]+)['"](?:\.substring\((\d+)\))?""")
+    private val tapePart = Regex("""['"]([^'"]+)['"]\)?(?:\.substring\((\d+)\))?""")
     private val videoMimeOrExt = Regex("""(?i)(?:^video/|\.(?:mp4|mkv|webm|m3u8|avi|mov)$)""")
 
     private fun clean(url: String) = url.replace("\\/", "/").replace("&amp;", "&").trim()
