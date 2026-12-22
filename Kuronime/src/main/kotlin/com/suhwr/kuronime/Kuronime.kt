@@ -11,16 +11,11 @@ import com.suhwr.kanal.loadMeta
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.withPermit
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 class Kuronime : MainAPI() {
     override var mainUrl = "https://kuronime.sbs"
@@ -96,14 +91,13 @@ class Kuronime : MainAPI() {
 
         // Keep session and XSRF cookies across the CSRF, stream, blogger, and mirror calls.
         val cookies = ConcurrentHashMap<String, String>().apply { putAll(epRes.cookies) }
-        val csrfMutex = Mutex()
-        var xsrfToken: String? = KuronimeParser.findXsrf(cookies, prefix)
+        val xsrfToken = AtomicReference<String?>(KuronimeParser.findXsrf(cookies, prefix))
 
-        suspend fun ensureCsrf(force: Boolean): String? = csrfMutex.withLock {
+        suspend fun ensureCsrf(force: Boolean): String? {
             if (!force) {
-                xsrfToken?.let { return it }
+                xsrfToken.get()?.let { return it }
                 KuronimeParser.findXsrf(cookies, prefix)?.let {
-                    xsrfToken = it
+                    xsrfToken.set(it)
                     return it
                 }
             }
@@ -118,12 +112,18 @@ class Kuronime : MainAPI() {
             cookies.putAll(res.cookies)
             if (res.code !in 200..399) return null
             val fresh = KuronimeParser.findXsrf(cookies, prefix) ?: return null
-            xsrfToken = fresh
-            fresh
+            xsrfToken.set(fresh)
+            return fresh
         }
 
-        suspend fun sealedPost(endpoint: String, purpose: String, body: Map<String, String>): Pair<Int, String?> {
-            for (attempt in 0..1) {
+        suspend fun sealedPost(
+            endpoint: String,
+            purpose: String,
+            body: Map<String, String>,
+            allowRetry419: Boolean = true,
+        ): Pair<Int, String?> {
+            val maxAttempts = if (allowRetry419) 1 else 0
+            for (attempt in 0..maxAttempts) {
                 val xsrf = ensureCsrf(force = attempt > 0) ?: return 0 to null
                 val crypto = KuroCrypto(namespace)
                 val headers = mapOf(
@@ -142,7 +142,7 @@ class Kuronime : MainAPI() {
                     )
                 }.getOrNull() ?: return 0 to null
                 cookies.putAll(res.cookies)
-                if (res.code == 419 && attempt == 0) continue
+                if (res.code == 419 && allowRetry419 && attempt == 0) continue
                 if (res.code !in 200..299) return res.code to null
                 val text = runCatching { crypto.decryptOrPlain(res.text, purpose) }.getOrNull()
                 return res.code to text
@@ -191,7 +191,7 @@ class Kuronime : MainAPI() {
             }
             val sources = bJson?.let { runCatching { KuronimeParser.bloggerSources(it, blogger.label) }.getOrNull() }.orEmpty()
             sources.forEach { src ->
-                if (Quality.isDirectVideo(src.url) || Regex("(?i)\\.m3u8").containsMatchIn(src.url)) {
+                if (Quality.isDirectVideo(src.url)) {
                     emitDirect(name, src.name, src.url, "$origin/", src.name, callback)
                     emitted.set(true)
                 } else if (runCatching { emitLink(name, src.url, epUrl, src.name, subtitleCallback, callback) }.getOrDefault(false)) {
@@ -200,31 +200,52 @@ class Kuronime : MainAPI() {
             }
         }
 
-        // Resolve prioritized embeds and downloads within Kuronime's ~15-request mirror window.
+        // Resolve prioritized embeds and downloads in batches of 3 within Kuronime's ~15-request mirror window.
         val jobs = KuronimeParser.planMirrorJobs(stream.mirrors, stream.downloads, MAX_MIRROR_CALLS)
         val halted = AtomicBoolean(false)
-        val sem = Semaphore(MIRROR_CONCURRENCY)
-        val resolvedUrls = coroutineScope {
-            jobs.map { job ->
-                async {
-                    if (halted.get()) return@async null
-                    sem.withPermit {
-                        if (halted.get()) return@withPermit null
-                        val (status, json) = sealedPost(
-                            "/api/v1/episodes/$encodedSlug/mirror",
-                            "mirror",
-                            mapOf("kind" to job.kind, "host" to job.host, "label" to job.label),
-                        )
-                        if (status == 428 || status == 429) {
-                            halted.set(true)
-                            return@withPermit null
-                        }
-                        if (status !in 200..299 || json == null) return@withPermit null
-                        val url = runCatching { KuronimeParser.mirrorUrl(json) }.getOrNull() ?: return@withPermit null
-                        job to url
-                    }
+        val retry419 = ConcurrentLinkedQueue<KuroMirrorJob>()
+        val resolvedUrls = mutableListOf<Pair<KuroMirrorJob, String>>()
+        for (chunk in jobs.chunked(MIRROR_CONCURRENCY)) {
+            if (halted.get()) break
+            val chunkResults = chunk.amap { job ->
+                if (halted.get()) return@amap null
+                val (status, json) = sealedPost(
+                    "/api/v1/episodes/$encodedSlug/mirror",
+                    "mirror",
+                    mapOf("kind" to job.kind, "host" to job.host, "label" to job.label),
+                    allowRetry419 = false,
+                )
+                if (status == 419) {
+                    retry419.add(job)
+                    return@amap null
                 }
-            }.awaitAll().filterNotNull()
+                if (status == 428 || status == 429) {
+                    halted.set(true)
+                    return@amap null
+                }
+                if (status !in 200..299 || json == null) return@amap null
+                val url = runCatching { KuronimeParser.mirrorUrl(json) }.getOrNull() ?: return@amap null
+                job to url
+            }.filterNotNull()
+            resolvedUrls.addAll(chunkResults)
+        }
+        if (!halted.get() && retry419.isNotEmpty() && ensureCsrf(force = true) != null) {
+            for (job in retry419) {
+                if (halted.get()) break
+                val (status, json) = sealedPost(
+                    "/api/v1/episodes/$encodedSlug/mirror",
+                    "mirror",
+                    mapOf("kind" to job.kind, "host" to job.host, "label" to job.label),
+                    allowRetry419 = false,
+                )
+                if (status == 428 || status == 429) {
+                    halted.set(true)
+                    break
+                }
+                if (status !in 200..299 || json == null) continue
+                val url = runCatching { KuronimeParser.mirrorUrl(json) }.getOrNull() ?: continue
+                resolvedUrls.add(job to url)
+            }
         }
         resolvedUrls.amap { (job, url) ->
             if (runCatching { emitLink(name, url, epUrl, job.label, subtitleCallback, callback) }.getOrDefault(false)) {
