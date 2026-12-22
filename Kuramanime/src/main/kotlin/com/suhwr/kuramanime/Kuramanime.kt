@@ -13,7 +13,7 @@ import java.net.URI
 import java.net.URLEncoder
 
 class Kuramanime : MainAPI() {
-    override var mainUrl = "https://v20.kuramanime.ing"
+    override var mainUrl = "https://kuramanime.ing"
     override var name = "Kuramanime"
     override var lang = "id"
     override val hasMainPage = true
@@ -71,39 +71,67 @@ class Kuramanime : MainAPI() {
     ): Boolean {
         val first = app.get(data, referer = "$mainUrl/")
         val cookies = first.cookies.toMutableMap()
+        val finalEpUrl = first.url.ifBlank { data }
         val doc = first.document
-        val origin = runCatching { URI(data).let { "${it.scheme}://${it.host}" } }.getOrDefault(mainUrl)
+        val origin = KuramanimeParser.origin(finalEpUrl, mainUrl)
         val tokens = KuramanimeParser.tokens(doc) ?: return false
 
-        val mix = KuramanimeParser.mixConfig(app.get("$origin/assets/js/${tokens.kk}.js", referer = data, cookies = cookies).text) ?: return false
+        val mixResp = app.get("$origin/assets/js/${tokens.kk}.js", referer = finalEpUrl, cookies = cookies)
+        cookies.putAll(mixResp.cookies)
+        val mix = KuramanimeParser.mixConfig(mixResp.text) ?: return false
+
         val authUrl = "$origin/" + (mix.authRoutePrefix + mix.authRoute).trimStart('/')
-        val pageToken = app.get(authUrl, referer = data, cookies = cookies,
-            headers = mapOf("X-Fuck-ID" to "${mix.authKey}:${mix.authToken}")).text.trim()
-        val pageNumber = tokens.checkEpUrl?.let { url ->
-            runCatching { app.get(url, referer = data, cookies = cookies).text.trim().trim('"', '\'', ' ') }.getOrNull()
-        }?.ifBlank { null } ?: "1"
+        val tokenResp = app.get(
+            authUrl,
+            referer = finalEpUrl,
+            cookies = cookies,
+            headers = mapOf(
+                "X-Fuck-ID" to "${mix.authKey}:${mix.authToken}",
+                "X-Request-ID" to KuramanimeParser.randomRequestId(6),
+                "X-Request-Index" to "0",
+                "Accept" to "application/json, text/plain, */*",
+            ),
+        )
+        cookies.putAll(tokenResp.cookies)
+        val pageToken = KuramanimeParser.pageToken(tokenResp.text) ?: return false
+
+        val checkEpUrl = tokens.checkEpUrl?.let { raw -> runCatching { URI("$origin/").resolve(raw).toString() }.getOrNull() }
+        val pageNumber = KuramanimeParser.pageNumber(
+            checkEpUrl?.let { url ->
+                runCatching {
+                    val res = app.get(url, referer = finalEpUrl, cookies = cookies)
+                    cookies.putAll(res.cookies)
+                    res.text
+                }.getOrNull()
+            },
+        )
         suspend fun player(authorization: String): String {
-            val target = "$data?${URLEncoder.encode(mix.pageTokenKey, "UTF-8")}=${URLEncoder.encode(pageToken, "UTF-8")}" +
+            val target = "$finalEpUrl?${URLEncoder.encode(mix.pageTokenKey, "UTF-8")}=${URLEncoder.encode(pageToken, "UTF-8")}" +
                 "&${URLEncoder.encode(mix.streamServerKey, "UTF-8")}=kuramadrive&page=${URLEncoder.encode(pageNumber, "UTF-8")}"
-            return app.post(target, data = mapOf("authorization" to authorization), referer = data, cookies = cookies,
-                headers = mapOf("X-Requested-With" to "XMLHttpRequest", "X-CSRF-TOKEN" to tokens.csrf, "Origin" to origin)).text
+            return app.post(
+                target,
+                data = mapOf("authorization" to authorization),
+                referer = finalEpUrl,
+                cookies = cookies,
+                headers = mapOf("X-Requested-With" to "XMLHttpRequest", "X-CSRF-TOKEN" to tokens.csrf, "Origin" to origin),
+            ).text
         }
 
         // A token checked to work on 2026-12-12 first: it is instant. Only when the site rejects it is the
         // site's own token script run (with a time limit), since the token may have changed.
         var html = player(KNOWN_AUTHORIZATION)
-        if (KuramanimeParser.player(html).first.isEmpty()) {
+        if (KuramanimeParser.isTokenError(html) || KuramanimeParser.player(html, origin).first.isEmpty()) {
             val script = runCatching {
-                app.get(URI("$origin/").resolve(tokens.authJsUrl ?: "/storage/leviathan.js").toString(), referer = data, cookies = cookies).text
+                app.get(URI("$origin/").resolve(tokens.authJsUrl ?: "/storage/leviathan.js").toString(), referer = finalEpUrl, cookies = cookies).text
             }.getOrNull()
             val computed = script?.let { AuthScript.authorization(it) }
             if (computed != null && computed != KNOWN_AUTHORIZATION) html = player(computed)
         }
-        val (streams, downloads) = KuramanimeParser.player(html)
+        val (streams, downloads) = KuramanimeParser.player(html, origin)
         streams.forEach { s -> emitDirect(name, "Kuramadrive", s.url, "$origin/", s.label, callback) }
         // Kuramadrive download pages hold the same files as the streams above.
         downloads.filterNot { "kuramadrive." in it.url }
-            .amap { d -> runCatching { emitLink(name, d.url, data, d.label, subtitleCallback, callback) } }
+            .amap { d -> runCatching { emitLink(name, d.url, finalEpUrl, d.label, subtitleCallback, callback) } }
         return streams.isNotEmpty() || downloads.isNotEmpty()
     }
 

@@ -94,4 +94,41 @@ class KuramanimeTest {
         assertEquals(null, AuthScript.authorization("while (true) {}"))
         assertTrue(System.currentTimeMillis() - start < 15_000)
     }
+
+    @Test fun `token parsing, request id, page number, and error detection`() {
+        assertEquals("lfZpU7TNeq", KuramanimeParser.pageToken("""{"token":"lfZpU7TNeq"}"""))
+        assertEquals("plainTok", KuramanimeParser.pageToken("""  "plainTok"  """))
+        assertEquals(null, KuramanimeParser.pageToken("   "))
+
+        assertEquals("2", KuramanimeParser.pageNumber("2"))
+        assertEquals("3", KuramanimeParser.pageNumber("\"3\""))
+        assertEquals("1", KuramanimeParser.pageNumber("<html>error</html>"))
+        assertEquals("1", KuramanimeParser.pageNumber(null))
+
+        val reqId = KuramanimeParser.randomRequestId(6)
+        assertEquals(6, reqId.length)
+        assertTrue(reqId.all { it.isLetterOrDigit() })
+
+        assertFalse(KuramanimeParser.isTokenError("""<div id="tokenErrorText" style="display: none;">err</div><div id="animeVideoPlayer">ok</div>"""))
+        assertTrue(KuramanimeParser.isTokenError("""<div id="tokenErrorText" style="display: block;">err</div>"""))
+        assertTrue(KuramanimeParser.isTokenError("""<div id="tokenErrorText" style="display:none"></div><div id="animeVideoPlayer">Terjadi kesalahan saat mengambil video</div>"""))
+    }
+
+    @Test fun `player resolves relative urls and deduplicates downloads`() {
+        val html = """
+            <video id="player" data-hls-src="/stream/master.m3u8">
+              <source src="/stream/720.mp4" size="720">
+            </video>
+            <div id="animeDownloadLink">
+              <h6>MP4 720p</h6>
+              <a href="/dl/720.mp4">Local</a>
+              <a href="/dl/720.mp4">Local Dup</a>
+              <a href="https://pixeldrain.com/u/a">Pixeldrain</a>
+            </div>"""
+        val origin = KuramanimeParser.origin("https://v21.kuramanime.ing/anime/1/test/episode/2", "https://kuramanime.ing")
+        assertEquals("https://v21.kuramanime.ing", origin)
+        val (streams, downloads) = KuramanimeParser.player(html, origin)
+        assertEquals(listOf("https://v21.kuramanime.ing/stream/720.mp4", "https://v21.kuramanime.ing/stream/master.m3u8"), streams.map { it.url })
+        assertEquals(listOf("https://v21.kuramanime.ing/dl/720.mp4", "https://pixeldrain.com/u/a"), downloads.map { it.url })
+    }
 }

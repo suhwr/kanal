@@ -1,5 +1,6 @@
 package com.suhwr.kuramanime
 
+import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.suhwr.kanal.Card
 import com.suhwr.kanal.Ep
 import com.suhwr.kanal.Source
@@ -7,6 +8,8 @@ import com.suhwr.kanal.TextClean
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
+import java.net.URI
+import java.security.SecureRandom
 
 data class KuraDetail(
     val title: String,
@@ -35,6 +38,58 @@ data class MixConfig(
 object KuramanimeParser {
     private val epNumber = Regex("/episode/(\\d+)")
     private val episodePath = Regex("/episode/[^/?#]*.*$")
+    private val mapper = jacksonObjectMapper()
+    private val tokenCharset = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+    private val secureRandom = SecureRandom()
+
+    /** Scheme + host from [url], falling back to [fallback] if parsing fails. */
+    fun origin(url: String, fallback: String): String =
+        runCatching { URI(url).let { u -> if (u.scheme != null && u.host != null) "${u.scheme}://${u.host}" else fallback } }
+            .getOrDefault(fallback)
+
+    private fun resolveUrl(origin: String?, raw: String): String =
+        if (origin.isNullOrBlank() || raw.startsWith("http://") || raw.startsWith("https://")) raw
+        else runCatching { URI("$origin/").resolve(raw).toString() }.getOrDefault(raw)
+
+    fun randomRequestId(length: Int = 6): String =
+        buildString(length) { repeat(length) { append(tokenCharset[secureRandom.nextInt(tokenCharset.length)]) } }
+
+    /** Parses the dynamic page token from either JSON (`{"token":"..."}`) or plain quoted text. */
+    fun pageToken(raw: String): String? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        val jsonToken = runCatching {
+            val node = mapper.readTree(trimmed)
+            if (node.isObject) node.path("token").takeIf { it.isTextual }?.asText()?.trim()?.ifBlank { null } else null
+        }.getOrNull()
+        if (jsonToken != null) return jsonToken
+        return trimmed.trim('"', '\'', ' ').ifBlank { null }
+    }
+
+    /** Parses the check-episode page number, defaulting to `"1"` when missing or non-numeric. */
+    fun pageNumber(raw: String?): String {
+        val trimmed = raw?.trim()?.ifBlank { null } ?: return "1"
+        val parsed = runCatching {
+            val node = mapper.readTree(trimmed)
+            when {
+                node.isIntegralNumber -> node.asText()
+                node.isTextual -> node.asText().trim()
+                else -> trimmed.trim('"', '\'', ' ')
+            }
+        }.getOrDefault(trimmed.trim('"', '\'', ' '))
+        return if (parsed.toIntOrNull() != null) parsed else "1"
+    }
+
+    /** True when the player HTML reports a token/load error. */
+    fun isTokenError(html: String): Boolean {
+        val doc = Jsoup.parse(html)
+        val errEl = doc.selectFirst("#tokenErrorText")
+        if (errEl != null) {
+            val style = errEl.attr("style").lowercase().replace(" ", "")
+            if ("display:none" !in style) return true
+        }
+        return doc.selectFirst("#animeVideoPlayer")?.text()?.contains("Terjadi kesalahan saat mengambil video") == true
+    }
     
     /** Series page URL from a card or episode URL (`/anime/<id>/<slug>/episode/<n>` -> `/anime/<id>/<slug>`). */
     fun animeUrl(url: String): String = url.replace(episodePath, "").trimEnd('/')
@@ -123,23 +178,23 @@ object KuramanimeParser {
         .replace(Regex("_0x951099\\[_0x3165e8\\([^)]+\\)\\]\\(_0x3a2baa\\),"), ";")
 
     /** Video sources and download links from the player response, with their resolutions. */
-    fun player(html: String): Pair<List<Source>, List<Source>> {
+    fun player(html: String, origin: String? = null): Pair<List<Source>, List<Source>> {
         val doc = Jsoup.parse(html)
         val streams = doc.select("video#player source[src]").map { s ->
-            Source(s.attr("src"), s.attr("size").ifBlank { null }?.let { "${it}p" })
-        } + listOfNotNull(doc.selectFirst("video#player")?.attr("data-hls-src")?.ifBlank { null }?.let { Source(it, null) }) +
-            doc.select("#animeVideoPlayer iframe[src], .video-content iframe[src]").map { Source(it.attr("src"), null) }
+            Source(resolveUrl(origin, s.attr("src")), s.attr("size").ifBlank { null }?.let { "${it}p" })
+        } + listOfNotNull(doc.selectFirst("video#player")?.attr("data-hls-src")?.ifBlank { null }?.let { Source(resolveUrl(origin, it), null) }) +
+            doc.select("#animeVideoPlayer iframe[src], .video-content iframe[src]").map { Source(resolveUrl(origin, it.attr("src")), null) }
         val downloads = doc.select("#animeDownloadLink h6").flatMap { h6 ->
             val label = TextClean.cleanText(h6.text())
             val links = mutableListOf<Source>()
             var el: Element? = h6.nextElementSibling()
             while (el != null && el.tagName() != "h6") {
                 val anchors: List<Element> = if (el.`is`("a[href]")) listOf(el) else el.select("a[href]").toList()
-                anchors.forEach { a: Element -> links += Source(a.attr("href"), label) }
+                anchors.forEach { a: Element -> links += Source(resolveUrl(origin, a.attr("href")), label) }
                 el = el.nextElementSibling()
             }
             links
         }
-        return streams.filter { it.url.startsWith("http") } to downloads.filter { it.url.startsWith("http") }
+        return streams.filter { it.url.startsWith("http") } to downloads.filter { it.url.startsWith("http") }.distinctBy { it.url }
     }
 }

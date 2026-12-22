@@ -16,7 +16,9 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /** Encrypted API answer: server public key [k], nonce [n] and ciphertext [c], all base64url. */
-data class Envelope(val v: Int = 0, val k: String = "", val n: String = "", val c: String = "")
+data class Envelope(val v: Int = 0, val k: String = "", val n: String = "", val c: String = "") {
+    fun isSealed(): Boolean = v == 1 && k.isNotBlank() && n.isNotBlank() && c.isNotBlank()
+}
 
 /**
  * The site's response encryption: the client sends a P-256 public key, the server answers with
@@ -37,6 +39,12 @@ class KuroCrypto(private val namespace: String) {
         cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, unb64(e.n)))
         cipher.updateAAD("v1:$purpose".toByteArray())
         return String(cipher.doFinal(unb64(e.c)))
+    }
+
+    /** Decrypts a v1 sealed envelope, or returns [raw] unchanged when the answer is already plain JSON. */
+    fun decryptOrPlain(raw: String, purpose: String): String {
+        val env = runCatching { KuronimeParser.mapper.readValue(raw, Envelope::class.java) }.getOrNull()
+        return if (env != null && env.isSealed()) decrypt(env, purpose) else raw
     }
 
     companion object {

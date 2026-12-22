@@ -47,10 +47,78 @@ class KuronimeTest {
     }
 
     @Test fun `stream answer`() {
-        val s = KuronimeParser.stream("""{"url":"https://x.kuroplayer.xyz/read.m3u8","downloads":[{"label":"1080p","links":[{"host":"pixeldrain","name":"Pixeldrain"},{"host":"gofile"}]}]}""")
+        val s = KuronimeParser.stream("""{"url":"https://x.kuroplayer.xyz/read.m3u8","player":{"vipLabel":"VIP Player"},"downloads":[{"label":"1080p","links":[{"host":"pixeldrain","name":"Pixeldrain"},{"host":"gofile"}]}]}""")
         assertEquals("https://x.kuroplayer.xyz/read.m3u8", s.hls)
-        assertEquals(listOf(KuroDownload("1080p", "pixeldrain"), KuroDownload("1080p", "gofile")), s.downloads)
+        assertEquals("VIP Player", s.vipLabel)
+        assertEquals(listOf(KuroDownload("1080p", "pixeldrain", "Pixeldrain"), KuroDownload("1080p", "gofile", "gofile")), s.downloads)
         assertEquals("https://pixeldrain.com/u/a", KuronimeParser.mirrorUrl("""{"url":"https://pixeldrain.com/u/a"}"""))
+    }
+
+    @Test fun `modern stream config defaults, xsrf fallback, and slug extraction`() {
+        val bare = Jsoup.parse("<html><body></body></html>", "$base/")
+        assertEquals("web-anime", KuronimeParser.keyNamespace(bare))
+        assertEquals("app", KuronimeParser.cookiePrefix(bare))
+
+        assertEquals("tok=1", KuronimeParser.findXsrf(mapOf("app-xsrf" to "tok%3D1"), "app"))
+        assertEquals("tok=2", KuronimeParser.findXsrf(mapOf("__Host-other-xsrf" to "tok%3D2"), "app"))
+        assertEquals("tok=3", KuronimeParser.findXsrf(mapOf("XSRF-TOKEN" to "tok%3D3"), "app"))
+
+        val withSlug = KuronimeParser.props(
+            Jsoup.parse("""<script data-page="app" type="application/json">{"props":{"episode":{"slug":"ep-slug-from-props"}}}</script>""", "$base/"),
+        )
+        assertEquals("ep-slug-from-props", KuronimeParser.episodeSlug(withSlug, "$base/fallback-slug?foo=bar"))
+        assertEquals("fallback-slug", KuronimeParser.episodeSlug(null, "$base/fallback-slug/?foo=bar"))
+    }
+
+    @Test fun `stream waiting, embeds, mirrors, blogger filtering, and mirror job planning`() {
+        val s = KuronimeParser.stream(
+            """{
+              "url":"https://x.kuroplayer.xyz/read.m3u8",
+              "isWaiting":true,
+              "player":{"vipLabel":"VIP Player"},
+              "embeds":[{"label":"Server A","src":"/embed/a"}],
+              "mirrors":[
+                {"host":"doodstream","name":"DoodStream","sources":[{"label":"480p"},{"label":"1080p"}]},
+                {"host":"mp4upload","name":"Mp4Upload","isOnTop":true,"sources":[{"label":"720p"}]}
+              ],
+              "blogger":{"label":"LOKALAN","isEngine":true,"endpoint":"/api/rs/blogger?t=abc"},
+              "downloads":[
+                {"label":"720p","links":[{"host":"doodstream","name":"Dood"},{"host":"gofile","name":"Gofile"}]},
+                {"label":"1080p","links":[{"host":"pixeldrain","name":"Pixeldrain"},{"host":"gofile","name":"Gofile"}]}
+              ]
+            }""",
+        )
+        assertEquals(null, s.hls)
+        assertEquals(listOf(KuroEmbed("Server A", "/embed/a")), s.embeds)
+        assertEquals(KuroBlogger("LOKALAN", "/api/rs/blogger?t=abc", true), s.blogger)
+        assertEquals(listOf("doodstream" to "1080p", "mp4upload" to "720p"), s.mirrors.map { it.host to it.label })
+
+        val bSources = KuronimeParser.bloggerSources(
+            """{"success":true,"sources":[
+              {"label":"HD","link":"https://rr6---sn.googlevideo.com/videoplayback?ip=1.2.3.4&itag=22"},
+              {"label":"Open","link":"https://cdn.example.com/video.mp4"}
+            ]}""",
+            "LOKALAN",
+        )
+        assertEquals(listOf(KuroEmbed("LOKALAN (Open)", "https://cdn.example.com/video.mp4")), bSources)
+
+        val jobs = KuronimeParser.planMirrorJobs(s.mirrors, s.downloads, maxCalls = 5)
+        assertEquals(
+            listOf(
+                KuroMirrorJob("embed", "mp4upload", "Mp4Upload", "720p"),
+                KuroMirrorJob("embed", "doodstream", "DoodStream", "1080p"),
+                KuroMirrorJob("download", "gofile", "Gofile", "1080p"),
+                KuroMirrorJob("download", "gofile", "Gofile", "720p"),
+                KuroMirrorJob("download", "pixeldrain", "Pixeldrain", "1080p"),
+            ),
+            jobs,
+        )
+    }
+
+    @Test fun `decryptOrPlain passes through plaintext json`() {
+        val client = KuroCrypto("web-anime")
+        val plain = """{"url":"https://a/b.m3u8"}"""
+        assertEquals(plain, client.decryptOrPlain(plain, "stream"))
     }
 
     @Test fun `hkdf matches RFC 5869 case 1`() {

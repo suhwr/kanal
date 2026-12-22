@@ -1,17 +1,26 @@
 package com.suhwr.kuronime
 
+import com.suhwr.kanal.Card
 import com.suhwr.kanal.EpRef
+import com.suhwr.kanal.Quality
 import com.suhwr.kanal.applyMeta
+import com.suhwr.kanal.emitDirect
+import com.suhwr.kanal.emitLink
 import com.suhwr.kanal.episodesWithMeta
 import com.suhwr.kanal.loadMeta
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
-import com.suhwr.kanal.Card
-import com.suhwr.kanal.emitDirect
-import com.suhwr.kanal.emitLink
-import java.net.URLDecoder
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import java.net.URLEncoder
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 class Kuronime : MainAPI() {
     override var mainUrl = "https://kuronime.sbs"
@@ -75,37 +84,158 @@ class Kuronime : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit,
     ): Boolean {
-        val page = app.get(data, referer = "$mainUrl/").document
-        val crypto = KuroCrypto(KuronimeParser.keyNamespace(page))
+        val epRes = app.get(data, referer = "$mainUrl/")
+        val epUrl = epRes.url.ifBlank { data }
+        val origin = KuronimeParser.origin(epUrl, mainUrl)
+        val page = epRes.document
+        val props = KuronimeParser.props(page)
+        val namespace = KuronimeParser.keyNamespace(page)
         val prefix = KuronimeParser.cookiePrefix(page)
-        val slug = data.trimEnd('/').substringAfterLast('/')
+        val slug = KuronimeParser.episodeSlug(props, epUrl).ifBlank { return false }
+        val encodedSlug = URLEncoder.encode(slug, "UTF-8").replace("+", "%20")
 
-        // The encrypted API needs the session and XSRF cookies from the token endpoint.
-        val cookies = app.get("$mainUrl/api/v1/csrf-token", referer = data, headers = mapOf("Accept" to "application/json")).cookies
-        val xsrf = cookies["$prefix-xsrf"]?.let { URLDecoder.decode(it, "UTF-8") } ?: return false
-        val headers = mapOf(
-            "Accept" to "application/json",
-            "X-Requested-With" to "XMLHttpRequest",
-            "X-XSRF-TOKEN" to xsrf,
-            "Origin" to mainUrl,
-        )
+        // Keep session and XSRF cookies across the CSRF, stream, blogger, and mirror calls.
+        val cookies = ConcurrentHashMap<String, String>().apply { putAll(epRes.cookies) }
+        val csrfMutex = Mutex()
+        var xsrfToken: String? = KuronimeParser.findXsrf(cookies, prefix)
 
-        suspend fun call(path: String, purpose: String, body: Map<String, String>): String? {
-            val res = app.post("$mainUrl/api/v1/episodes/$slug/$path", json = body + ("k" to crypto.publicKey),
-                headers = headers, cookies = cookies, referer = data)
-            if (!res.isSuccessful) return null
-            return crypto.decrypt(KuronimeParser.mapper.readValue(res.text, Envelope::class.java), purpose)
+        suspend fun ensureCsrf(force: Boolean): String? = csrfMutex.withLock {
+            if (!force) {
+                xsrfToken?.let { return it }
+                KuronimeParser.findXsrf(cookies, prefix)?.let {
+                    xsrfToken = it
+                    return it
+                }
+            }
+            val res = runCatching {
+                app.get(
+                    "$origin/api/v1/csrf-token",
+                    referer = epUrl,
+                    headers = mapOf("Accept" to "application/json"),
+                    cookies = cookies.toMap(),
+                )
+            }.getOrNull() ?: return null
+            cookies.putAll(res.cookies)
+            if (res.code !in 200..399) return null
+            val fresh = KuronimeParser.findXsrf(cookies, prefix) ?: return null
+            xsrfToken = fresh
+            fresh
         }
 
-        val stream = call("stream", "stream", emptyMap())?.let { KuronimeParser.stream(it) } ?: return false
-        // The playlist URL has no .m3u8 suffix, so the type is set explicitly.
-        stream.hls?.let { emitDirect(name, "Kuronime VIP", it, "$mainUrl/", null, callback, ExtractorLinkType.M3U8) }
-        stream.downloads.amap { dl ->
-            runCatching {
-                val json = call("mirror", "mirror", mapOf("kind" to "download", "host" to dl.host, "label" to dl.label))
-                json?.let { KuronimeParser.mirrorUrl(it) }?.let { emitLink(name, it, data, dl.label, subtitleCallback, callback) }
+        suspend fun sealedPost(endpoint: String, purpose: String, body: Map<String, String>): Pair<Int, String?> {
+            for (attempt in 0..1) {
+                val xsrf = ensureCsrf(force = attempt > 0) ?: return 0 to null
+                val crypto = KuroCrypto(namespace)
+                val headers = mapOf(
+                    "Accept" to "application/json",
+                    "X-Requested-With" to "XMLHttpRequest",
+                    "X-XSRF-TOKEN" to xsrf,
+                    "Origin" to origin,
+                )
+                val res = runCatching {
+                    app.post(
+                        "$origin$endpoint",
+                        json = body + ("k" to crypto.publicKey),
+                        headers = headers,
+                        cookies = cookies.toMap(),
+                        referer = epUrl,
+                    )
+                }.getOrNull() ?: return 0 to null
+                cookies.putAll(res.cookies)
+                if (res.code == 419 && attempt == 0) continue
+                if (res.code !in 200..299) return res.code to null
+                val text = runCatching { crypto.decryptOrPlain(res.text, purpose) }.getOrNull()
+                return res.code to text
+            }
+            return 419 to null
+        }
+
+        suspend fun sealedGet(rawUrl: String, purpose: String): Pair<Int, String?> {
+            val crypto = KuroCrypto(namespace)
+            val sep = if ('?' in rawUrl) "&" else "?"
+            val target = "$rawUrl${sep}k=${URLEncoder.encode(crypto.publicKey, "UTF-8")}"
+            val res = runCatching {
+                app.get(
+                    target,
+                    referer = epUrl,
+                    headers = mapOf("Accept" to "application/json"),
+                    cookies = cookies.toMap(),
+                )
+            }.getOrNull() ?: return 0 to null
+            cookies.putAll(res.cookies)
+            if (res.code !in 200..299) return res.code to null
+            val text = runCatching { crypto.decryptOrPlain(res.text, purpose) }.getOrNull()
+            return res.code to text
+        }
+
+        val (_, streamJson) = sealedPost("/api/v1/episodes/$encodedSlug/stream", "stream", emptyMap())
+        val stream = streamJson?.let { runCatching { KuronimeParser.stream(it) }.getOrNull() } ?: return false
+
+        val emitted = AtomicBoolean(false)
+        // The playlist URL may have no .m3u8 suffix, so the type is set explicitly.
+        stream.hls?.let {
+            emitDirect(name, stream.vipLabel, it, "$origin/", null, callback, ExtractorLinkType.M3U8)
+            emitted.set(true)
+        }
+        stream.embeds.forEach { emb ->
+            val resolved = KuronimeParser.abs(origin, emb.url)
+            if (resolved.isNotBlank() && runCatching { emitLink(name, resolved, epUrl, emb.name, subtitleCallback, callback) }.getOrDefault(false)) {
+                emitted.set(true)
             }
         }
-        return stream.hls != null || stream.downloads.isNotEmpty()
+        stream.blogger?.let { blogger ->
+            val (_, bJson) = if (blogger.isEngine) {
+                sealedGet(KuronimeParser.abs(origin, blogger.endpoint), "blogger")
+            } else {
+                sealedPost("/api/v1/episodes/$encodedSlug/blogger", "blogger", emptyMap())
+            }
+            val sources = bJson?.let { runCatching { KuronimeParser.bloggerSources(it, blogger.label) }.getOrNull() }.orEmpty()
+            sources.forEach { src ->
+                if (Quality.isDirectVideo(src.url) || Regex("(?i)\\.m3u8").containsMatchIn(src.url)) {
+                    emitDirect(name, src.name, src.url, "$origin/", src.name, callback)
+                    emitted.set(true)
+                } else if (runCatching { emitLink(name, src.url, epUrl, src.name, subtitleCallback, callback) }.getOrDefault(false)) {
+                    emitted.set(true)
+                }
+            }
+        }
+
+        // Resolve prioritized embeds and downloads within Kuronime's ~15-request mirror window.
+        val jobs = KuronimeParser.planMirrorJobs(stream.mirrors, stream.downloads, MAX_MIRROR_CALLS)
+        val halted = AtomicBoolean(false)
+        val sem = Semaphore(MIRROR_CONCURRENCY)
+        val resolvedUrls = coroutineScope {
+            jobs.map { job ->
+                async {
+                    if (halted.get()) return@async null
+                    sem.withPermit {
+                        if (halted.get()) return@withPermit null
+                        val (status, json) = sealedPost(
+                            "/api/v1/episodes/$encodedSlug/mirror",
+                            "mirror",
+                            mapOf("kind" to job.kind, "host" to job.host, "label" to job.label),
+                        )
+                        if (status == 428 || status == 429) {
+                            halted.set(true)
+                            return@withPermit null
+                        }
+                        if (status !in 200..299 || json == null) return@withPermit null
+                        val url = runCatching { KuronimeParser.mirrorUrl(json) }.getOrNull() ?: return@withPermit null
+                        job to url
+                    }
+                }
+            }.awaitAll().filterNotNull()
+        }
+        resolvedUrls.amap { (job, url) ->
+            if (runCatching { emitLink(name, url, epUrl, job.label, subtitleCallback, callback) }.getOrDefault(false)) {
+                emitted.set(true)
+            }
+        }
+        return emitted.get()
+    }
+
+    companion object {
+        private const val MAX_MIRROR_CALLS = 15
+        private const val MIRROR_CONCURRENCY = 3
     }
 }
