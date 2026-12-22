@@ -83,8 +83,10 @@ abstract class ThemeProvider : MainAPI() {
         val url = data.substringBefore('#')
         val block = data.substringAfter('#', "").toIntOrNull()
         val doc = page(url)
-        val sources = if (block != null) Theme.downloadBlocks(doc).getOrNull(block)?.second.orEmpty()
-        else Theme.sources(doc, mainUrl) + runCatching { extraSources(doc, url) }.getOrDefault(emptyList())
+        val sources = (if (block != null) Theme.downloadBlocks(doc).getOrNull(block)?.second.orEmpty()
+        else Theme.sources(doc, mainUrl) + runCatching { extraSources(doc, url) }.getOrDefault(emptyList()))
+            .filterNot { isUnplayableUrl(it.url) }
+            .distinctBy { it.url }
         sources.amap { s -> runCatching { emitLink(name, s.url, url, s.label, subtitleCallback, callback) } }
         return sources.isNotEmpty()
     }

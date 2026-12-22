@@ -79,4 +79,31 @@ class HostParseTest {
         assertTrue(isUnplayableUrl("https://player.abyssplayer.com/k7UTm4clT"))
         assertTrue(!isUnplayableUrl("https://pixeldrain.com/u/abc"))
     }
+
+    @Test fun `gofile, mediafire, krakenfiles, streamtape, mixdrop, and inner iframe`() {
+        assertEquals("AbC123", HostParse.gofileContentId("https://gofile.io/d/AbC123"))
+        val gf = HostParse.gofileFiles(
+            """{"status":"ok","data":{"children":{"f1":{"type":"file","name":"Ep_01_720p.mp4","mimetype":"video/mp4","link":"https://store1.gofile.io/download/web/id/Ep_01_720p.mp4"},"f2":{"type":"file","name":"cover.jpg","mimetype":"image/jpeg","link":"https://store1.gofile.io/cover.jpg"}}}}""",
+        )
+        assertEquals(1, gf.size)
+        assertEquals(720, Quality.height(gf.first().label))
+
+        val mf = HostParse.mediafire("""<a id="downloadButton" href="https://download123.mediafire.com/abc/ep01_1080p.mp4">Download</a>""")!!
+        assertTrue(mf.url.startsWith("https://download123.mediafire.com/"))
+
+        val kfDirect = HostParse.krakenfilesDirect("""<video><source src="//cdn.krakenfiles.com/v/abc.mp4"></video>""")!!
+        assertEquals("https://cdn.krakenfiles.com/v/abc.mp4", kfDirect.url)
+        val kfForm = HostParse.krakenfilesForm("""<form id="dl-form" action="/download/abc"><input name="token" value="tok42"></form>""")!!
+        assertEquals("/download/abc" to "tok42", kfForm)
+        assertEquals("https://cdn.krakenfiles.com/get/abc", HostParse.krakenfilesJsonUrl("""{"status":"ok","url":"https://cdn.krakenfiles.com/get/abc"}"""))
+
+        val st = HostParse.streamtape("""<script>document.getElementById('norobotlink').innerHTML = '//streamtape.com/get_video?id=abc' + ('xyz&expires=123').substring(3);</script>""")!!
+        assertEquals("https://streamtape.com/get_video?id=abc&expires=123&stream=1", st.url)
+
+        val md = HostParse.mixdrop("""<script>MDCore.wurl = "//a-1.mixdrop.to/v/abc.mp4";</script>""")!!
+        assertEquals("https://a-1.mixdrop.to/v/abc.mp4", md.url)
+
+        assertEquals("https://target.example/go", HostParse.metaRefresh("""<meta http-equiv="refresh" content="0;url=https://target.example/go">"""))
+        assertEquals("https://player.example/embed/1", HostParse.innerIframe("""<iframe src="about:blank"></iframe><iframe data-src="https://player.example/embed/1"></iframe>"""))
+    }
 }

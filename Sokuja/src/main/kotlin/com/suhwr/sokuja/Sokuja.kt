@@ -6,6 +6,7 @@ import com.suhwr.kanal.episodesWithMeta
 import com.suhwr.kanal.loadMeta
 import com.suhwr.kanal.emitDirect
 import com.suhwr.kanal.emitLink
+import com.suhwr.kanal.isUnplayableUrl
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.ExtractorLink
 
@@ -78,26 +79,31 @@ class Sokuja : MainAPI() {
         callback: (ExtractorLink) -> Unit,
     ): Boolean {
         val doc = app.get(data, referer = mainUrl).document
-        var found = false
-        SokujaParser.parseEpisodeId(doc)?.let { id ->
-            val mirrors = runCatching {
-                SokujaParser.parseMirrors(app.get(SokujaParser.mirrorsApiUrl(mainUrl, id), referer = data,
-                    headers = mapOf("Accept" to "application/json, text/plain, */*")).text)
+        val mirrors = SokujaParser.parseEpisodeId(doc)?.let { id ->
+            runCatching {
+                SokujaParser.parseMirrors(
+                    app.get(
+                        SokujaParser.mirrorsApiUrl(mainUrl, id),
+                        referer = data,
+                        headers = mapOf("Accept" to "application/json, text/plain, */*"),
+                    ).text,
+                )
             }.getOrDefault(emptyList())
-            mirrors.amap { m ->
-                val url = SokujaParser.resolve(mainUrl, m.embedUrl)
-                found = true
-                runCatching {
-                    if (m.isDirect) {
-                        emitDirect(name, m.serverName?.ifBlank { null } ?: "SOKUJA", url, "$mainUrl/", m.quality, callback)
-                    } else {
-                        emitLink(name, url, data, m.quality, subtitleCallback, callback)
-                    }
+        }.orEmpty()
+        val others = SokujaParser.parsePageLinks(mainUrl, doc).filterNot { isUnplayableUrl(it) }
+        val tasks = (mirrors.map { m -> Triple(SokujaParser.resolve(mainUrl, m.embedUrl), m, true) } +
+            others.map { u -> Triple(u, null, false) })
+            .filterNot { isUnplayableUrl(it.first) }
+            .distinctBy { it.first }
+        tasks.amap { (url, mirror, isMirror) ->
+            runCatching {
+                if (isMirror && mirror != null && mirror.isDirect) {
+                    emitDirect(name, mirror.serverName?.ifBlank { null } ?: "SOKUJA", url, "$mainUrl/", mirror.quality, callback)
+                } else {
+                    emitLink(name, url, data, mirror?.quality, subtitleCallback, callback)
                 }
             }
         }
-        val others = SokujaParser.parsePageLinks(mainUrl, doc)
-        others.amap { u -> runCatching { emitLink(name, u, data, null, subtitleCallback, callback) } }
-        return found || others.isNotEmpty()
+        return tasks.isNotEmpty()
     }
 }

@@ -3,6 +3,7 @@ package com.suhwr.nekopoi
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.suhwr.kanal.emitLink
+import com.suhwr.kanal.isUnplayableUrl
 
 class Nekopoi : MainAPI() {
     override var mainUrl = "https://nekopoi.care"
@@ -92,7 +93,7 @@ class Nekopoi : MainAPI() {
         callback: (ExtractorLink) -> Unit,
     ): Boolean {
         val doc = app.get(data, referer = mainUrl).document
-        val streams = NekopoiParser.parseStreamUrls(doc)
+        val streams = NekopoiParser.parseStreamUrls(doc).filterNot { isUnplayableUrl(it) }
         streams.amap { url ->
             runCatching { emitLink(name, url, "$mainUrl/", null, subtitleCallback, callback) }
         }

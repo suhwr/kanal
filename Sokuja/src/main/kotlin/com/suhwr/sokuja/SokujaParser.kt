@@ -177,7 +177,11 @@ object SokujaParser {
     fun parsePageLinks(base: String, doc: Document): List<String> {
         val frames = doc.select("iframe[src], embed[src]").map { it.attr("src") }
             .filter { it.isNotBlank() && "ads" !in it && "banner" !in it }
-        val dl = doc.select("a[href*='drive.google'], a[href*='mediafire'], a[href*='mega.nz'], a[href*='pixeldrain'], a[href*='gofile']")
+        val dl = doc.select(
+            "a[href*='drive.google'], a[href*='mediafire'], a[href*='mega.nz'], a[href*='pixeldrain'], " +
+                "a[href*='gofile'], a[href*='krakenfiles'], a[href*='acefile'], a[href*='filedon'], " +
+                "a[href*='mp4upload'], a[href*='yourupload'], a[href*='streamtape'], a[href*='mixdrop'], a[href*='dood']",
+        )
             .map { it.attr("href") }
             .filter { it.isNotBlank() && it != "#" && "sokuja.id/x.php" !in it && "sokuja.id/blog" !in it }
         return (frames + dl).map { resolve(base, it) }.distinct()

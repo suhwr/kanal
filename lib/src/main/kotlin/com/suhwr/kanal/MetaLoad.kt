@@ -23,20 +23,35 @@ private val metaCache = object : LinkedHashMap<String, Meta?>(64, 0.75f, true) {
  * the extra details.
  */
 suspend fun loadMeta(title: String, year: Int? = null): Meta? {
-    val key = "${AniMeta.normalize(title)}|$year"
+    val effectiveYear = year ?: AniMeta.extractYear(title)
+    val key = "${AniMeta.normalize(title)}|$effectiveYear"
     synchronized(metaCache) { if (metaCache.containsKey(key)) return metaCache[key] }
     val meta = runCatching {
-        val search = app.post(
-            "https://graphql.anilist.co",
-            json = mapOf("query" to AniMeta.QUERY, "variables" to mapOf("q" to title)),
-            headers = mapOf("Accept" to "application/json"),
-            timeout = 10L,
-        ).text
-        val media = AniMeta.pick(search, title, year) ?: return@runCatching null
+        val gathered = LinkedHashMap<Int, Media>()
+        val queries = AniMeta.searchQueries(title).ifEmpty { listOf(title) }
+        var media: Media? = null
+        for (q in queries) {
+            val raw = runCatching {
+                app.post(
+                    "https://graphql.anilist.co",
+                    json = mapOf("query" to AniMeta.QUERY, "variables" to mapOf("q" to q)),
+                    headers = mapOf("Accept" to "application/json"),
+                    timeout = 10L,
+                ).text
+            }.getOrNull() ?: continue
+            AniMeta.parseSearchResults(raw).forEach { m -> gathered.putIfAbsent(m.anilistId, m) }
+            val candidate = AniMeta.pick(gathered.values.toList(), title, effectiveYear)
+            if (candidate != null) {
+                media = candidate
+                // Stop on a strong match so the common case only makes one AniList request.
+                if (AniMeta.rank(candidate, title, effectiveYear) <= 10) break
+            }
+        }
+        val picked = media ?: return@runCatching null
         val episodes = runCatching {
-            AniMeta.parseEpisodes(app.get("https://api.ani.zip/mappings?anilist_id=${media.anilistId}", timeout = 10L).text)
+            AniMeta.parseEpisodes(app.get("https://api.ani.zip/mappings?anilist_id=${picked.anilistId}", timeout = 10L).text)
         }.getOrDefault(emptyMap())
-        Meta(media, episodes)
+        Meta(picked, episodes)
     }.getOrNull()
     synchronized(metaCache) { metaCache[key] = meta }
     return meta

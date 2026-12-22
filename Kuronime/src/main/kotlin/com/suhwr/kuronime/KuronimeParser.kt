@@ -50,8 +50,11 @@ object KuronimeParser {
     val mapper = jacksonObjectMapper().configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
     private val qualityRegex = Regex("""(\d{3,4})p?""")
 
-    fun props(doc: Document): JsonNode? =
-        doc.selectFirst("script[data-page=app]")?.data()?.takeIf { it.isNotBlank() }?.let { mapper.readTree(it).path("props") }
+    fun props(doc: Document): JsonNode? {
+        val script = doc.selectFirst("script[data-page=app]") ?: return null
+        val raw = script.data().ifBlank { script.html() }.trim().ifBlank { return null }
+        return runCatching { mapper.readTree(raw).path("props") }.getOrNull()
+    }
 
     /** Page settings the encrypted API needs: key namespace and cookie prefix. */
     fun keyNamespace(doc: Document): String = doc.selectFirst("html")?.attr("data-key-namespace")?.ifBlank { null } ?: "web-anime"
@@ -109,19 +112,56 @@ object KuronimeParser {
         else -> 6
     }
 
+    private val episodeSlugSuffix = Regex("(?i)-episode-\\d+.*$")
+
     fun cards(base: String, list: JsonNode?): List<Card> = list?.mapNotNull { c ->
         val title = TextClean.cleanText(c.str("title")).ifBlank { return@mapNotNull null }
-        val slug = c.str("slug")
+        val animeHref = c.str("animeHref")
         val href = c.str("href")
-        // Latest-episode cards link to the episode; open the series page instead.
+        val rawSlug = c.str("animeSlug")?.trim('/')
+            ?: c.str("slug")?.trim('/')?.replace(episodeSlugSuffix, "")?.ifBlank { null }
+        // Latest-episode cards link to the episode; prefer the series page URL when available.
         val url = when {
-            slug != null && (href == null || !href.startsWith("/anime/")) -> abs(base, "/anime/$slug")
+            !animeHref.isNullOrBlank() -> abs(base, animeHref)
+            href != null && href.startsWith("/anime/") -> abs(base, href)
+            rawSlug != null -> abs(base, "/anime/$rawSlug")
             else -> abs(base, href)
         }.ifBlank { return@mapNotNull null }
         val episode = c.path("episode").takeIf { it.isNumber }?.asInt()
             ?: c.path("episodes").path("released").takeIf { it.isNumber }?.asInt()
         Card(title, url, c.str("poster") ?: c.str("thumbnail"), episode?.let { "Episode $it" })
     }?.distinctBy { it.url } ?: emptyList()
+
+    /** Recovers a canonical series URL from search results when an ongoing card's `/anime/<slug>` page has no data. */
+    fun matchSearchUrl(base: String, json: String, targetSlug: String): String? {
+        val list = runCatching { mapper.readTree(json).path("anime") }.getOrNull() ?: return null
+        val want = targetSlug.lowercase().replace(episodeSlugSuffix, "").trim('/')
+        val cards = cards(base, list)
+        if (cards.isEmpty()) return null
+        return cards.firstOrNull { it.url.trimEnd('/').substringAfterLast('/').lowercase() == want }?.url
+            ?: cards.firstOrNull { want.isNotBlank() && it.url.lowercase().contains(want) }?.url
+            ?: cards.firstOrNull()?.url
+    }
+
+    /** HTML fallback when an Inertia page has no `props.anime` payload. */
+    fun detailFromHtml(base: String, doc: Document): KuroDetail? {
+        val title = TextClean.cleanTitle(
+            doc.selectFirst("h1.entry-title, .infox h1, main h1, h1")?.text()
+                ?: doc.selectFirst("meta[property=og:title]")?.attr("content"),
+        ).ifBlank { return null }
+        val episodes = doc.select("a[href*='-episode-']").mapNotNull { a ->
+            val href = abs(base, a.attr("href")).ifBlank { return@mapNotNull null }
+            val num = Regex("(?i)-episode-(\\d+)").find(href)?.groupValues?.get(1)?.toIntOrNull()
+            val name = TextClean.cleanEpisodeTitle(a.text(), title, num).ifBlank { num?.let { "Episode $it" } ?: return@mapNotNull null }
+            Ep(name, href, num)
+        }.distinctBy { it.url }.sortedWith(compareBy(nullsLast()) { it.number })
+        if (episodes.isEmpty()) return null
+        val poster = TextClean.extractImgSrc(doc.selectFirst("div.thumb img, .poster img, main img"))
+            ?: doc.selectFirst("meta[property=og:image]")?.attr("content")?.ifBlank { null }
+        val synopsis = doc.select("div.entry-content p, div.sinopsis p, main p")
+            .map { TextClean.cleanText(it.text()) }.firstOrNull { it.length > 30 }
+        return KuroDetail(title, poster, synopsis, null, null, emptyList(), null, episodes)
+    }
 
     /** Home sections: `latest` uses `latest.all`, the others are plain lists. */
     fun homeSection(base: String, props: JsonNode?, key: String): List<Card> {

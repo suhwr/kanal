@@ -1,4 +1,4 @@
-version = 5
+version = 6
 
 cloudstream {
     description = "Indonesian-subbed anime from Otakudesu"

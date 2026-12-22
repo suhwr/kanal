@@ -3,11 +3,11 @@ package com.suhwr.otakudesu
 import com.suhwr.kanal.EpRef
 import com.suhwr.kanal.applyMeta
 import com.suhwr.kanal.episodesWithMeta
+import com.suhwr.kanal.isUnplayableUrl
 import com.suhwr.kanal.loadMeta
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.suhwr.kanal.emitLink
-import java.net.URI
 
 class Otakudesu : MainAPI() {
     override var mainUrl = "https://otakudesu.blog"
@@ -22,8 +22,6 @@ class Otakudesu : MainAPI() {
 
     private val ajax get() = "$mainUrl/wp-admin/admin-ajax.php"
     private val xhr = mapOf("X-Requested-With" to "XMLHttpRequest")
-    private val redirectHosts = Regex("desustream|desudrive|link\\.|safelink", RegexOption.IGNORE_CASE)
-    private val finalHosts = Regex("pixeldrain|gofile|mediafire|mega\\.nz|drive\\.google|krakenfiles|hxfile|acefile|odfiles", RegexOption.IGNORE_CASE)
 
     private fun AnimeItem.toResponse() = newAnimeSearchResponse(title, url, TvType.Anime) { posterUrl = poster }
 
@@ -91,26 +89,14 @@ class Otakudesu : MainAPI() {
             }.filterNotNull()
         } else emptyList()
         val streams = players.ifEmpty { links.players.map { it to null } }
+        val all = (streams.map { (u, q) -> Triple(u, "$mainUrl/", q) } +
+            links.downloads.map { dl -> Triple(dl.url, data, dl.quality) })
+            .filterNot { isUnplayableUrl(it.first) }
+            .distinctBy { it.first }
 
-        streams.amap { (url, quality) -> runCatching { emitLink(name, url, "$mainUrl/", quality, subtitleCallback, callback) } }
-        links.downloads.amap { dl ->
-            runCatching { emitLink(name, resolveRedirect(dl.url), data, dl.quality, subtitleCallback, callback) }
-        }
-        return streams.isNotEmpty() || links.downloads.isNotEmpty()
+        all.amap { (url, ref, quality) -> runCatching { emitLink(name, url, ref, quality, subtitleCallback, callback) } }
+        return all.isNotEmpty()
     }
 
     data class AjaxData(val data: String = "")
-
-    private suspend fun resolveRedirect(url: String): String {
-        if (!redirectHosts.containsMatchIn(url)) return url
-        var current = url
-        repeat(5) {
-            val location = runCatching {
-                app.get(current, referer = mainUrl, allowRedirects = false).headers["location"]
-            }.getOrNull() ?: return current
-            current = runCatching { URI(current).resolve(location).toString() }.getOrDefault(location)
-            if (finalHosts.containsMatchIn(current)) return current
-        }
-        return current
-    }
 }

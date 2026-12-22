@@ -43,4 +43,42 @@ class AniMetaTest {
         assertNull(AniMeta.episodeTitle(EpisodeInfo("Episode 3", null, null, null, null)))
         assertEquals("Asta and Yuno", AniMeta.episodeTitle(EpisodeInfo("Asta and Yuno", null, null, null, null)))
     }
+
+    @Test fun `smart search candidates and year extraction`() {
+        assertEquals(2011, AniMeta.extractYear("Hunter x Hunter (2011)"))
+        assertNull(AniMeta.extractYear("Black Clover"))
+        assertEquals(
+            listOf("Shingeki no Kyojin", "Attack on Titan"),
+            AniMeta.titleCandidates("Shingeki no Kyojin (Attack on Titan)"),
+        )
+        assertEquals(
+            listOf("Boku no Hero Academia Season 7", "My Hero Academia Season 7"),
+            AniMeta.titleCandidates("Boku no Hero Academia (My Hero Academia) Season 7 Sub Indo"),
+        )
+        assertEquals(
+            listOf("Tougen Anki: Nikko Kegon no Taki-hen", "Tougen Anki"),
+            AniMeta.searchQueries("Tougen Anki: Nikko Kegon no Taki-hen"),
+        )
+        assertEquals("overlord s5", AniMeta.normalize("Overlord V [BD]"))
+    }
+
+    @Test fun `matches romaji variants, typos, parenthetical titles, and respects season`() {
+        val sample = """{"data":{"Page":{"media":[
+            {"id":101,"title":{"romaji":"Hunter x Hunter","english":"Hunter x Hunter"},"seasonYear":1999,"format":"TV"},
+            {"id":102,"title":{"romaji":"Hunter x Hunter (2011)","english":"Hunter x Hunter"},"seasonYear":2011,"format":"TV"},
+            {"id":201,"title":{"romaji":"Shingeki no Kyojin","english":"Attack on Titan"},"seasonYear":2013,"format":"TV"},
+            {"id":301,"title":{"romaji":"Uchi no Otooto-domo ga Sumimasen","english":null},"seasonYear":2026,"format":"TV"},
+            {"id":401,"title":{"romaji":"Re:ZERO -Starting Life in Another World-","english":"Re:ZERO"},"seasonYear":2016,"format":"TV"},
+            {"id":501,"title":{"romaji":"Kaguya-sama wa Kokurasetai","english":"Kaguya-sama: Love is War"},"seasonYear":2019,"format":"TV"},
+            {"id":601,"title":{"romaji":"Overlord","english":"Overlord"},"seasonYear":2015,"format":"TV"},
+            {"id":602,"title":{"romaji":"Overlord II","english":"Overlord II"},"seasonYear":2018,"format":"TV"}
+        ]}}}"""
+        assertEquals(102, AniMeta.pick(sample, "Hunter x Hunter (2011)")!!.anilistId)
+        assertEquals(201, AniMeta.pick(sample, "Shingeki no Kyojin (Attack on Titan)")!!.anilistId)
+        assertEquals(301, AniMeta.pick(sample, "Uchi no Otouto domo ga Sumimasen")!!.anilistId)
+        assertEquals(401, AniMeta.pick(sample, "Re Zero")!!.anilistId)
+        assertEquals(501, AniMeta.pick(sample, "Kaguya Sama Love Is War")!!.anilistId)
+        assertEquals(602, AniMeta.pick(sample, "Overlord Season 2")!!.anilistId)
+        assertEquals(601, AniMeta.pick(sample, "Overlord")!!.anilistId)
+    }
 }

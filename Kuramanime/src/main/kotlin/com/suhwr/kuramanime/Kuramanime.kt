@@ -9,6 +9,7 @@ import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.suhwr.kanal.Card
 import com.suhwr.kanal.emitDirect
 import com.suhwr.kanal.emitLink
+import com.suhwr.kanal.isUnplayableUrl
 import java.net.URI
 import java.net.URLEncoder
 
@@ -130,7 +131,7 @@ class Kuramanime : MainAPI() {
         val (streams, downloads) = KuramanimeParser.player(html, origin)
         streams.forEach { s -> emitDirect(name, "Kuramadrive", s.url, "$origin/", s.label, callback) }
         // Kuramadrive download pages hold the same files as the streams above.
-        downloads.filterNot { "kuramadrive." in it.url }
+        downloads.filterNot { "kuramadrive." in it.url || isUnplayableUrl(it.url) }
             .amap { d -> runCatching { emitLink(name, d.url, finalEpUrl, d.label, subtitleCallback, callback) } }
         return streams.isNotEmpty() || downloads.isNotEmpty()
     }

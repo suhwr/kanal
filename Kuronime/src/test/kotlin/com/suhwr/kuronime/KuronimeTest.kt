@@ -142,4 +142,26 @@ class KuronimeTest {
             KuroCrypto.b64(cipher.doFinal("""{"url":"https://a/b.m3u8"}""".toByteArray())))
         assertEquals("""{"url":"https://a/b.m3u8"}""", client.decrypt(env, "stream"))
     }
+
+    @Test fun `ongoing card slug cleanup, search recovery, and html detail fallback`() {
+        val arr = KuronimeParser.mapper.readTree(
+            """[
+              {"title":"Show A","slug":"show-a-episode-12-subtitle-indonesia","href":"/show-a-episode-12-subtitle-indonesia","episode":12},
+              {"title":"Show B","slug":"wrong-slug","animeSlug":"real-slug","href":"/real-slug-episode-3-subtitle-indonesia","episode":3}
+            ]""",
+        )
+        val cards = KuronimeParser.cards(base, arr)
+        assertEquals(listOf("$base/anime/show-a", "$base/anime/real-slug"), cards.map { it.url })
+
+        val searchJson = """{"anime":[{"title":"Other","slug":"other","href":"/anime/other"},{"title":"Real Show","slug":"real-show","href":"/anime/real-show"}]}"""
+        assertEquals("$base/anime/real-show", KuronimeParser.matchSearchUrl(base, searchJson, "real-show-episode-10"))
+
+        val htmlFallback = Jsoup.parse(
+            """<html><body><main><h1>Fallback Show</h1><p>This is a fallback synopsis longer than thirty characters.</p><a href="/fallback-show-episode-1-subtitle-indonesia">Episode 1</a></main></body></html>""",
+            "$base/",
+        )
+        val d = KuronimeParser.detailFromHtml(base, htmlFallback)!!
+        assertEquals("Fallback Show", d.title)
+        assertEquals(1, d.episodes.first().number)
+    }
 }

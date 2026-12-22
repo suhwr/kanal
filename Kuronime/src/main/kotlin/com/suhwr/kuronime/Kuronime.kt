@@ -48,27 +48,66 @@ class Kuronime : MainAPI() {
     }
 
     override suspend fun load(url: String): LoadResponse {
-        val d = KuronimeParser.detail(mainUrl, KuronimeParser.props(app.get(url, referer = "$mainUrl/").document))
-            ?: throw ErrorLoadingException("No anime data on $url")
-        val typeText = d.type.orEmpty().lowercase()
+        suspend fun fetchDetail(target: String): Pair<String, KuroDetail?> {
+            val res = runCatching { app.get(target, referer = "$mainUrl/") }.getOrNull() ?: return target to null
+            val pageUrl = res.url.ifBlank { target }
+            val origin = KuronimeParser.origin(pageUrl, mainUrl)
+            val doc = res.document
+            val parsed = KuronimeParser.detail(origin, KuronimeParser.props(doc))
+                ?: KuronimeParser.detailFromHtml(origin, doc)
+            return pageUrl to parsed
+        }
+
+        var (resolvedUrl, d) = fetchDetail(url)
+        // Ongoing (`latest`) cards may carry a slug that doesn't match `/anime/<slug>` on the live site;
+        // recover by trying the bare slug path (episode/Show also carries `props.anime`) and the search API.
+        if (d == null && "/anime/" in url) {
+            val slug = url.trimEnd('/').substringAfterLast('/').substringBefore('?')
+            val cleanSlug = slug.replace(Regex("(?i)-episode-\\d+.*$"), "")
+            if (cleanSlug != slug && cleanSlug.isNotBlank()) {
+                val (u, retry) = fetchDetail("$mainUrl/anime/$cleanSlug")
+                if (retry != null) { resolvedUrl = u; d = retry }
+            }
+            if (d == null && slug.isNotBlank()) {
+                val (u, retry) = fetchDetail("$mainUrl/$slug")
+                if (retry != null) { resolvedUrl = u; d = retry }
+            }
+            if (d == null && cleanSlug.isNotBlank()) {
+                val query = cleanSlug.replace('-', ' ').trim()
+                val matched = runCatching {
+                    val json = app.get(
+                        "$mainUrl/api/rs/search?q=${URLEncoder.encode(query, "UTF-8")}",
+                        referer = "$mainUrl/",
+                        headers = mapOf("Accept" to "application/json"),
+                    ).text
+                    KuronimeParser.matchSearchUrl(mainUrl, json, cleanSlug)
+                }.getOrNull()
+                if (matched != null && matched != url) {
+                    val (u, retry) = fetchDetail(matched)
+                    if (retry != null) { resolvedUrl = u; d = retry }
+                }
+            }
+        }
+        val detail = d ?: throw ErrorLoadingException("No anime data on $url")
+        val typeText = detail.type.orEmpty().lowercase()
         val type = when {
             "movie" in typeText -> TvType.AnimeMovie
             Regex("ova|ona|special").containsMatchIn(typeText) -> TvType.OVA
             else -> TvType.Anime
         }
-        val statusText = d.status.orEmpty().lowercase()
-        val meta = loadMeta(d.title)
-        return newAnimeLoadResponse(d.title, url, type) {
-            posterUrl = d.poster
-            plot = d.synopsis
-            tags = d.genres
+        val statusText = detail.status.orEmpty().lowercase()
+        val meta = loadMeta(detail.title)
+        return newAnimeLoadResponse(detail.title, resolvedUrl, type) {
+            posterUrl = detail.poster
+            plot = detail.synopsis
+            tags = detail.genres
             showStatus = when {
                 "ongoing" in statusText -> ShowStatus.Ongoing
                 "completed" in statusText -> ShowStatus.Completed
                 else -> null
             }
-            score = Score.from10(d.score)
-            addEpisodes(DubStatus.Subbed, episodesWithMeta(d.episodes.map { EpRef(it.url, it.name, it.number) }, meta))
+            score = Score.from10(detail.score)
+            addEpisodes(DubStatus.Subbed, episodesWithMeta(detail.episodes.map { EpRef(it.url, it.name, it.number) }, meta))
             applyMeta(meta)
         }
     }
@@ -177,7 +216,7 @@ class Kuronime : MainAPI() {
             emitDirect(name, stream.vipLabel, it, "$origin/", null, callback, ExtractorLinkType.M3U8)
             emitted.set(true)
         }
-        stream.embeds.forEach { emb ->
+        stream.embeds.amap { emb ->
             val resolved = KuronimeParser.abs(origin, emb.url)
             if (resolved.isNotBlank() && runCatching { emitLink(name, resolved, epUrl, emb.name, subtitleCallback, callback) }.getOrDefault(false)) {
                 emitted.set(true)
@@ -190,7 +229,7 @@ class Kuronime : MainAPI() {
                 sealedPost("/api/v1/episodes/$encodedSlug/blogger", "blogger", emptyMap())
             }
             val sources = bJson?.let { runCatching { KuronimeParser.bloggerSources(it, blogger.label) }.getOrNull() }.orEmpty()
-            sources.forEach { src ->
+            sources.amap { src ->
                 if (Quality.isDirectVideo(src.url)) {
                     emitDirect(name, src.name, src.url, "$origin/", src.name, callback)
                     emitted.set(true)

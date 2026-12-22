@@ -24,10 +24,17 @@ object HostParse {
     private val fileField = Regex("""["']?file["']?\s*:\s*["']([^"']+)["']""")
     private val fileWithLabel = Regex("""\{[^{}]*?file\s*["']?\s*:\s*["']([^"']+)["'][^{}]*?\}""")
     private val labelField = Regex("""["']?label["']?\s*:\s*["']([^"']*)["']""")
-    private val hlsField = Regex(""""(hls\d*)"\s*:\s*"([^"]+)"""")
+    private val hlsField = Regex("""["']?(hls\d*)["']?\s*:\s*["']([^"']+)["']""")
     private val anyMedia = Regex("""https?://[^"'\s<>\\]+\.(?:mp4|m3u8|mkv|webm)(?:\?[^"'\s<>\\]*)?""")
     private val notVideo = Regex("""(?i)\.(?:jpe?g|png|gif|webp|svg|vtt|srt|css|js)(?:\?|$)|get_slides|/thumb""")
     private val atobJson = Regex("""atob\(\s*["']([A-Za-z0-9+/=]+)["']\s*\)""")
+    private val badIframe = Regex("""(?i)about:blank|ads|banner|facebook|twitter|disqus|cbox|chatango|recaptcha|challenges\.cloudflare|doubleclick|googlesyndication|googletagmanager""")
+    private val mediafireDirect = Regex("""https?://download\d*\.mediafire\.com/[^"'\s<>\\]+""")
+    private val mixdropWurl = Regex("""MDCore\.wurl\s*=\s*["']([^"']+)["']""")
+    private val metaRefreshRegex = Regex("""(?i)<meta[^>]+http-equiv\s*=\s*["']?refresh["']?[^>]+content\s*=\s*["'][^"']*url\s*=\s*([^"'\s>]+)""")
+    private val tapeAssign = Regex("""(?i)document\.getElementById\(\s*['"](?:no)?robotlink['"]\s*\)\.innerHTML\s*=\s*(.+?);""")
+    private val tapePart = Regex("""['"]([^'"]+)['"](?:\.substring\((\d+)\))?""")
+    private val videoMimeOrExt = Regex("""(?i)(?:^video/|\.(?:mp4|mkv|webm|m3u8|avi|mov)$)""")
 
     private fun clean(url: String) = url.replace("\\/", "/").replace("&amp;", "&").trim()
 
@@ -138,19 +145,134 @@ object HostParse {
         return "$prefix$rand?token=$token&expiry=$nowMs"
     }
 
-    /**
-     * Generic jwplayer/video.js page, packed or not: `sources: [{file, label}]` entries and the `"hls2": "..."`
-     * map that VidHide-style hosts use. Images and subtitles are skipped.
-     */
-    fun jwSources(html: String): List<Video> {
-        val text = Unpacker.expand(html)
-        val labelled = fileWithLabel.findAll(text).map { m ->
-            Video(clean(m.groupValues[1]), labelField.find(m.value)?.groupValues?.get(1)?.ifBlank { null })
+    /** Gofile content ID from `/d/<id>` or `?c=<id>`. */
+    fun gofileContentId(url: String): String? =
+        Regex("""gofile\.io/d/([A-Za-z0-9]+)""").find(url)?.groupValues?.get(1)
+            ?: Regex("""[?&]c=([A-Za-z0-9]+)""").find(url)?.groupValues?.get(1)
+
+    /** Direct video entries from Gofile's `/contents/<id>` API response. */
+    fun gofileFiles(json: String): List<Video> {
+        val children = runCatching { mapper.readTree(json).path("data").path("children") }.getOrNull() ?: return emptyList()
+        val out = mutableListOf<Video>()
+        children.elements().forEach { item ->
+            if (item.path("type").asText() != "file") return@forEach
+            val link = item.path("link").asText("").trim().ifBlank { return@forEach }
+            val fileName = item.path("name").asText("").trim().ifBlank { null }
+            val mime = item.path("mimetype").asText("")
+            val isVideo = videoMimeOrExt.containsMatchIn(mime) || (fileName != null && videoMimeOrExt.containsMatchIn(fileName))
+            if (isVideo && link.startsWith("http")) out += Video(link, fileName)
         }
-        val hls = hlsField.findAll(text).sortedBy { if (it.groupValues[1] == "hls2") 0 else 1 }.map { Video(clean(it.groupValues[2])) }.take(1)
-        val tags = (sourceTag.findAll(text) + videoTag.findAll(text)).map { Video(clean(it.groupValues[1])) }
-        val loose = anyMedia.findAll(text).map { Video(clean(it.value)) }
-        return (labelled + hls + tags + loose).filter { it.url.startsWith("http") && !notVideo.containsMatchIn(it.url) }
+        return out
+    }
+
+    /** MediaFire download page: `#downloadButton`, `aria-label="Download file"`, or direct `download*.mediafire.com` URL. */
+    fun mediafire(html: String): Video? {
+        val doc = Jsoup.parse(html)
+        val btn = doc.selectFirst("a#downloadButton[href], a[aria-label='Download file'][href]")
+        val url = btn?.attr("href")?.trim()?.takeIf { it.startsWith("http") }
+            ?: mediafireDirect.find(html)?.value?.let { clean(it) }
+            ?: return null
+        val name = TextClean.cleanText(doc.selectFirst(".dl-btn-label, .filename, div.dl-info div.name")?.text()).ifBlank { null }
+            ?: doc.title().ifBlank { null }
+        return Video(clean(url), name)
+    }
+
+    /** KrakenFiles direct `<video><source src>` when available on the page itself. */
+    fun krakenfilesDirect(html: String): Video? {
+        val doc = Jsoup.parse(html)
+        val src = doc.selectFirst("video source[src], video[src]")
+            ?.let { it.attr("src").trim() }
+            ?.takeIf { it.isNotBlank() }
+            ?.let { if (it.startsWith("//")) "https:$it" else it }
+            ?: return null
+        val title = TextClean.cleanText(doc.selectFirst("h5.coin-name, .file-name")?.text()).ifBlank { doc.title().ifBlank { null } }
+        return Video(clean(src), title)
+    }
+
+    /** KrakenFiles POST download form (`action`, `token`). */
+    fun krakenfilesForm(html: String): Pair<String, String>? {
+        val doc = Jsoup.parse(html)
+        val form = doc.selectFirst("form#dl-form[action], form[action*='download'][method=post]") ?: return null
+        val action = form.attr("action").trim().ifBlank { return null }
+            .let { if (it.startsWith("//")) "https:$it" else it }
+        val token = form.selectFirst("input[name=token]")?.attr("value")?.trim()?.ifBlank { null } ?: return null
+        return action to token
+    }
+
+    /** Extracts the direct file URL from KrakenFiles' POST JSON answer. */
+    fun krakenfilesJsonUrl(json: String): String? = runCatching {
+        val node = mapper.readTree(json)
+        node.path("url").asText("").trim().takeIf { it.startsWith("http") || it.startsWith("//") }
+            ?.let { if (it.startsWith("//")) "https:$it" else it }
+    }.getOrNull()
+
+    /** Streamtape mirror embeds: reconstructs the `get_video` URL from `norobotlink` / `robotlink`. */
+    fun streamtape(html: String): Video? {
+        val expr = tapeAssign.find(html)?.groupValues?.get(1) ?: return null
+        val parts = expr.split('+').mapNotNull { chunk ->
+            val m = tapePart.find(chunk.trim()) ?: return@mapNotNull null
+            val raw = m.groupValues[1]
+            val skip = m.groupValues[2].toIntOrNull() ?: 0
+            if (skip in 0..raw.length) raw.substring(skip) else raw
+        }
+        var url = parts.joinToString("").trim()
+        if (url.isEmpty()) return null
+        if (url.startsWith("//")) url = "https:$url"
+        else if (!url.startsWith("http")) url = "https://${url.trimStart('/')}"
+        if ("stream=1" !in url) url += if ('?' in url) "&stream=1" else "?stream=1"
+        val title = Jsoup.parse(html).selectFirst("meta[name=og:title], meta[property=og:title]")?.attr("content")?.ifBlank { null }
+            ?: Jsoup.parse(html).title().ifBlank { null }
+        return Video(clean(url), title)
+    }
+
+    /** Mixdrop mirror embeds: packed `MDCore.wurl = "//..."`. */
+    fun mixdrop(html: String): Video? {
+        val text = Unpacker.expand(html)
+        var raw = mixdropWurl.find(text)?.groupValues?.get(1)?.trim()?.ifBlank { null } ?: return null
+        if (raw.startsWith("//")) raw = "https:$raw"
+        val title = Jsoup.parse(html).title().ifBlank { null }
+        return Video(clean(raw), title)
+    }
+
+    /** `<meta http-equiv="refresh" content="0;url=...">` redirect target if present. */
+    fun metaRefresh(html: String): String? =
+        metaRefreshRegex.find(html)?.groupValues?.get(1)?.trim('"', '\'', ' ')?.ifBlank { null }
+
+    /** First usable non-ad/social inner iframe source inside a wrapper player page. */
+    fun innerIframe(html: String): String? = Jsoup.parse(html).select("iframe").mapNotNull { f ->
+        listOf("src", "data-src", "data-litespeed-src")
+            .map { f.attr(it).trim() }
+            .firstOrNull { it.isNotBlank() && !badIframe.containsMatchIn(it) }
+    }.firstOrNull()
+
+    /**
+     * Generic jwplayer/video.js page, packed or not: `sources: [{file, label}]` entries, `hls2`/`hls3`/`hls4`,
+     * `MDCore.wurl`, base64-encoded `atob("...")` media URLs, and `<source>`/`<video>` tags. Images and subtitles are skipped.
+     */
+    fun jwSources(html: String, baseUrl: String? = null): List<Video> {
+        val text = Unpacker.expand(html)
+        fun abs(u: String): String {
+            val c = clean(u)
+            return when {
+                c.startsWith("http") -> c
+                c.startsWith("//") -> "https:$c"
+                !baseUrl.isNullOrBlank() -> runCatching { java.net.URI(baseUrl).resolve(c).toString() }.getOrDefault(c)
+                else -> c
+            }
+        }
+        val labelled = fileWithLabel.findAll(text).map { m ->
+            Video(abs(m.groupValues[1]), labelField.find(m.value)?.groupValues?.get(1)?.ifBlank { null })
+        }
+        val hls = hlsField.findAll(text).sortedBy { if (it.groupValues[1] == "hls2") 0 else 1 }.map { Video(abs(it.groupValues[2])) }.take(2)
+        val mix = mixdropWurl.findAll(text).map { Video(abs(it.groupValues[1])) }
+        val decoded = atobJson.findAll(text).mapNotNull { m ->
+            val raw = runCatching { String(Base64.getDecoder().decode(m.groupValues[1])) }.getOrNull()?.trim() ?: return@mapNotNull null
+            anyMedia.find(raw)?.value?.let { Video(abs(it)) }
+        }
+        val tags = (sourceTag.findAll(text) + videoTag.findAll(text)).map { Video(abs(it.groupValues[1])) }
+        val loose = anyMedia.findAll(text).map { Video(abs(it.value)) }
+        return (labelled + hls + mix + decoded + tags + loose)
+            .filter { it.url.startsWith("http") && !notVideo.containsMatchIn(it.url) }
             .distinctBy { it.url }.toList()
     }
 }
