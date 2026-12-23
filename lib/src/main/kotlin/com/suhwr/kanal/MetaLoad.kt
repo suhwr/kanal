@@ -66,7 +66,7 @@ fun MainAPI.episodesWithMeta(refs: List<EpRef>, meta: Meta?): List<Episode> = re
         posterUrl = info?.image
         description = info?.overview
         date = info?.airedAtMs
-        runTime = info?.runtimeMinutes?.let { it * 60 }
+        runTime = info?.runtimeMinutes
     }
 }
 

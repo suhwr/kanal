@@ -39,6 +39,8 @@ class AniMetaTest {
         val first = eps.getValue(1)
         assertTrue(first.image!!.startsWith("https://"))
         assertTrue(first.airedAtMs!! > 1_700_000_000_000L)
+        assertEquals(24, first.runtimeMinutes)
+        assertEquals(25, eps.getValue(12).runtimeMinutes)
         assertTrue(eps.values.count { it.image != null } >= 10)
         assertNull(AniMeta.episodeTitle(EpisodeInfo("Episode 3", null, null, null, null)))
         assertEquals("Asta and Yuno", AniMeta.episodeTitle(EpisodeInfo("Asta and Yuno", null, null, null, null)))
