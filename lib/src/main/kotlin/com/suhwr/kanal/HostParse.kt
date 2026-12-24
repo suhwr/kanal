@@ -4,14 +4,21 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import org.jsoup.Jsoup
 import org.jsoup.parser.Parser
+import java.net.URI
 import java.net.URLDecoder
 import java.util.Base64
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 /** A video file or playlist found on a host page, with the resolution label the host gives it. */
 data class Video(val url: String, val label: String? = null)
 
 /** Parsed DoodStream embed details when the page serves a `pass_md5` endpoint. */
 data class DoodEmbed(val passMd5: String, val token: String, val label: String? = null)
+
+/** Encrypted player config embedded by Putarin/Puterin pages (`window.__PX`). */
+data class PutarinConfig(val nonce: String, val data: String)
 
 /** Page parsing for the video hosts the providers link to. No network here, so it is unit tested on saved pages. */
 object HostParse {
@@ -126,6 +133,67 @@ object HostParse {
     private val doodPassMd5 = Regex("""/pass_md5/[^'"\s<>]+""")
     private val doodToken = Regex("""\?token=([A-Za-z0-9_-]+)""")
     private val doodChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+    private val oppaConfig = Regex("""(?:var|let|const)\s+C\s*=\s*(\{.*?\});""", RegexOption.DOT_MATCHES_ALL)
+    private val putarinPx = Regex("""window\.__PX\s*=\s*(\{.*?\});""", RegexOption.DOT_MATCHES_ALL)
+    private val resolutionPair = Regex("""(\d{3,4})\s*[x×]\s*(\d{3,4})""")
+
+    /** OppaFile (`oppafile.org`) embed: reads `var C = { sources: [...] }` and skips audio-only tracks. */
+    fun oppafile(html: String, baseUrl: String): List<Video> {
+        val raw = oppaConfig.find(html)?.groupValues?.get(1) ?: return emptyList()
+        val sources = runCatching { mapper.readTree(raw).path("sources") }.getOrNull() ?: return emptyList()
+        if (!sources.isArray) return emptyList()
+        val out = mutableListOf<Video>()
+        sources.elements().forEach { item ->
+            val kind = item.path("kind").asText("").trim().lowercase()
+            val mime = item.path("mime").asText("").trim().lowercase()
+            if (kind == "audio" || mime.startsWith("audio/")) return@forEach
+            val path = item.path("url").asText("").trim().ifBlank { return@forEach }
+            val withInline = if (kind != "hls" && "/api/v1/media/" in path && "inline=1" !in path) {
+                path + (if ('?' in path) "&" else "?") + "inline=1"
+            } else path
+            val resolved = runCatching { URI(baseUrl).resolve(clean(withInline)).toString() }.getOrDefault(clean(withInline))
+            if (!resolved.startsWith("http")) return@forEach
+            val resText = item.path("res").asText("").trim()
+            val labelText = item.path("label").asText("").trim()
+            val heightLabel = resolutionPair.find(resText)?.groupValues?.get(2)?.let { "${it}p" }
+                ?: resolutionPair.find(labelText)?.groupValues?.get(2)?.let { "${it}p" }
+                ?: labelText.ifBlank { null }
+            out += Video(resolved, heightLabel)
+        }
+        return out.distinctBy { it.url }
+    }
+
+    /** Putarin/Puterin embed: extracts `{n, d}` from `window.__PX`. */
+    fun putarinConfig(html: String): PutarinConfig? {
+        val raw = putarinPx.find(html)?.groupValues?.get(1) ?: return null
+        val node = runCatching { mapper.readTree(raw) }.getOrNull() ?: return null
+        val nonce = node.path("n").asText("").trim().ifBlank { return null }
+        val data = node.path("d").asText("").trim().ifBlank { return null }
+        return PutarinConfig(nonce, data)
+    }
+
+    /** Decrypts Putarin/Puterin AES-256-GCM config payload using the hex key returned by `/api/pk`. */
+    fun putarinDecrypt(dataBase64: String, keyHex: String, baseUrl: String): Video? {
+        val hex = keyHex.trim()
+        if (hex.length != 64) return null
+        val keyBytes = ByteArray(32)
+        for (i in 0 until 32) {
+            val hi = hex[i * 2].digitToIntOrNull(16) ?: return null
+            val lo = hex[i * 2 + 1].digitToIntOrNull(16) ?: return null
+            keyBytes[i] = ((hi shl 4) or lo).toByte()
+        }
+        val raw = runCatching { Base64.getDecoder().decode(dataBase64.trim()) }.getOrNull() ?: return null
+        if (raw.size <= 28) return null
+        val plain = runCatching {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(keyBytes, "AES"), GCMParameterSpec(128, raw, 0, 12))
+            String(cipher.doFinal(raw, 12, raw.size - 12), Charsets.UTF_8)
+        }.getOrNull() ?: return null
+        val file = runCatching { mapper.readTree(plain).path("file").asText("").trim() }.getOrNull()
+            ?.ifBlank { null } ?: return null
+        val resolved = runCatching { URI(baseUrl).resolve(clean(file)).toString() }.getOrDefault(clean(file))
+        return if (resolved.startsWith("http")) Video(resolved) else null
+    }
 
     /**
      * DoodStream & mirror embeds (`playmogo.com`, `my3cloud.com`, `dood.*`, ...): extracts the `/pass_md5/...`

@@ -83,9 +83,21 @@ object Theme {
     }
 
     /** Link from an episode page back to its series page. */
-    fun seriesLink(doc: Document, base: String): String? =
-        doc.select(".ts-breadcrumb a, .breadcrumb a, .allseries a, .nvs.nvsc a, .naveps a")
-            .map { it.href(base) }.firstOrNull { it.contains("/anime/") }
+    fun seriesLink(doc: Document, base: String): String? {
+        val root = "${base.trimEnd('/')}/"
+        val direct = doc.select(".allseries a[href], .nvs.nvsc a[href]")
+            .mapNotNull { el ->
+                val raw = el.attr("href").trim()
+                if (raw.isEmpty() || raw == "#" || raw.startsWith("javascript:", ignoreCase = true)) return@mapNotNull null
+                abs(base, raw).takeIf { it.startsWith("http") && it.trimEnd('/') + "/" != root }
+            }.firstOrNull()
+        if (direct != null) return direct
+        return doc.select(".ts-breadcrumb a[href], .breadcrumb a[href], .naveps a[href]")
+            .map { it.href(base) }
+            .firstOrNull { url ->
+                url.contains("/anime/") || url.contains("/seri/") || url.contains("/series/") || url.contains("/drama/")
+            }
+    }
 
     private fun decodeOption(value: String): String? = runCatching {
         val html = String(Base64.getDecoder().decode(value.trim()))

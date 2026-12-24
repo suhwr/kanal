@@ -4,6 +4,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Base64
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 class HostParseTest {
     private fun page(name: String) = javaClass.getResource("/hosts/$name")!!.readText()
@@ -105,5 +109,38 @@ class HostParseTest {
 
         assertEquals("https://target.example/go", HostParse.metaRefresh("""<meta http-equiv="refresh" content="0;url=https://target.example/go">"""))
         assertEquals("https://player.example/embed/1", HostParse.innerIframe("""<iframe src="about:blank"></iframe><iframe data-src="https://player.example/embed/1"></iframe>"""))
+    }
+
+    @Test fun `oppafile extracts video sources with inline param and skips audio`() {
+        val sources = HostParse.oppafile(page("oppafile.html"), "https://oppafile.org/embed/dcc8380855c7b309f6d3d483e7db6898")
+        assertTrue(sources.size >= 3)
+        assertTrue(sources.all { it.url.startsWith("https://oppafile.org/api/v1/media/") && "inline=1" in it.url })
+        assertTrue(sources.none { it.url.contains(".m4a") })
+        assertTrue(sources.any { Quality.height(it.label) == 1080 })
+        assertTrue(sources.any { Quality.height(it.label) == 720 })
+        assertTrue(sources.any { Quality.height(it.label) == 360 })
+    }
+
+    @Test fun `putarin extracts config and decrypts aes-gcm payload`() {
+        val cfg = HostParse.putarinConfig(page("putarin.html"))!!
+        assertTrue(cfg.nonce.isNotBlank())
+        assertTrue(cfg.data.isNotBlank())
+
+        val keyHex = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+        val keyBytes = keyHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val iv = ByteArray(12) { (it + 1).toByte() }
+        val payload = """{"file":"\/api\/hls?t=sample","type":"hls"}""".toByteArray(Charsets.UTF_8)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(keyBytes, "AES"), GCMParameterSpec(128, iv))
+        val sealed = iv + cipher.doFinal(payload)
+        val video = HostParse.putarinDecrypt(Base64.getEncoder().encodeToString(sealed), keyHex, "https://putarin.xyz/e/abc")!!
+        assertEquals("https://putarin.xyz/api/hls?t=sample", video.url)
+    }
+
+    @Test fun `morencius and luplaylu packed pages yield m3u8`() {
+        val earn = HostParse.jwSources(page("morencius.html"), "https://morencius.com/embed/o9dynptqk1ij")
+        assertTrue(earn.any { ".m3u8" in it.url && it.url.startsWith("https://") })
+        val lulu = HostParse.jwSources(page("luplaylu.html"), "https://luplaylu.com/e/htd5nltc3c92")
+        assertTrue(lulu.any { ".m3u8" in it.url && it.url.startsWith("https://") })
     }
 }

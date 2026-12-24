@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- 'origin': jaringan iklan (Clickadu/Galaksion dll) menolak melayani kalau referrer kosong.
+     Yang dikirim hanya domain, bukan alamat lengkap video. -->
+<meta name="referrer" content="origin">
+<title>The Thorn S01E01 – The Thorn - Season 1 Episode 1 (2026)</title>
+<style>
+html,body{margin:0;width:100%;height:100%;background:#000;overflow:hidden}
+#player{position:fixed;inset:0;width:100%;height:100%}
+.jwplayer,.jw-flag-aspect-mode{width:100%!important;height:100%!important}
+/* Poster pra-putar WAJIB sekotak dengan pemutar — lihat kepala patch_embed_preview.php.
+   Tanpa ini JW memberi .jw-preview kotak yang lebih lebar dan bergeser ke kiri,
+   sehingga poster dan tombol play tidak sepusat. */
+.jw-preview{left:0!important;top:0!important;right:0!important;bottom:0!important;
+  width:100%!important;height:100%!important;background-position:50% 50%!important;
+  transform:none!important;margin:0!important}
+.err{color:#8a93a5;font:14px sans-serif;display:flex;align-items:center;justify-content:center;height:100%}
+#sframe{position:fixed;inset:0;width:100%;height:100%;border:0}
+</style>
+<link rel="preload" as="script" href="/assets/jwplayer.js?v=34">
+<link rel="preload" as="script" href="/assets/gdpplayer.js?v=34">
+<link rel="stylesheet" href="/assets/netflix.css?v=34">
+<link rel="stylesheet" href="/assets/gdpskin.css?v=34">
+<style>.jw-preview,.jwplayer .jw-preview{background-size:contain!important;background-repeat:no-repeat!important;background-position:center!important}.jwplayer .jw-settings-menu{max-height:calc(100% - 46px)!important;overflow-y:auto!important;overflow-x:hidden!important}.jwplayer .jw-controlbar .jw-button-container{flex-wrap:nowrap;overflow:visible}</style>
+</head>
+<body>
+<style>
+/* Layar tunggu: z-index 20 — SENGAJA di bawah kotak iklan (29/30) supaya iklan yang
+   sudah siap tetap terlihat, dan di atas #player (auto) supaya pemutar setengah jadi
+   tak sempat terlihat. */
+#memuat{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:13px;background:#000;transition:opacity .3s ease}
+#memuat .cincin{width:42px;height:42px;border-radius:50%;border:3px solid rgba(255,255,255,.14);border-top-color:#00DBEB;animation:mtputar .9s linear infinite}
+#memuat .teks{color:#8a93a5;font:13px/1.4 system-ui,-apple-system,sans-serif;letter-spacing:.2px}
+@keyframes mtputar{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#memuat .cincin{animation-duration:2.4s}}
+.ad-overlay{position:fixed;right:10px;bottom:10px;max-width:62%;background:rgba(16,20,37,.94);border:1px solid #2a3350;border-radius:12px;padding:8px;box-shadow:0 8px 30px rgba(0,0,0,.5);z-index:30}
+.ad-overlay .x,.ad-banner .x{position:absolute;right:-8px;top:-8px;width:22px;height:22px;border-radius:50%;background:#2a3350;color:#fff;border:0;font-size:13px;cursor:pointer;line-height:22px}
+.ad-banner{position:fixed;left:50%;transform:translateX(-50%);bottom:6px;max-width:96%;background:rgba(16,20,37,.92);border:1px solid #2a3350;border-radius:10px;padding:5px 7px;z-index:29}
+</style>
+
+<!-- LAYAR TUNGGU — SENGAJA ditaruh SEBELUM blok skrip iklan (yang isinya besar dan
+     menahan parser saat dieksekusi), supaya penonton melihatnya secepat mungkin.
+     Skrip pengendalinya menyusul di bawah, setelah gerbang iklan terbentuk. -->
+<div id="memuat"><div class="cincin"></div><div class="teks">Menyiapkan pemutar…</div></div>
+<script>
+/* ---- Mesin iklan BERSAMA: dipakai video biasa MAUPUN drama short.
+   Dulu fungsi ini cuma ada di cabang video biasa, sehingga drama short tak pernah
+   menampilkan iklan sama sekali. ---- */
+var SHOWNADS=[];
+/* ADS_WAIT: satu janji untuk tiap <script src> iklan, selesai saat 'load' MAUPUN 'error'.
+   Dipakai gerbang __ADS_READY di bawah supaya pemutar tidak boot sebelum iklan kelar. */
+var ADS_WAIT=[], ADS_PAINTED=false;
+var ADS_BATAS=2500;   /* batas waktu keras (ms) — WAJIB: kalau satu jaringan iklan mati,
+                         tanpa ini video TIDAK AKAN PERNAH jalan. */
+/* TEMPEL POLOS: kode iklan dimasukkan apa adanya ke halaman ini.
+   JANGAN dibungkus iframe sandbox/srcdoc — di dalam srcdoc, skrip jaringan iklan
+   (Clickadu, Galaksion, dll) mati: URL protokol-relatif //host/x.js tidak bisa
+   di-resolve dari about:srcdoc, dan tanpa allow-same-origin skrip langsung gagal. */
+function injectAd(code, target){
+  var host = target || document.body;
+  var box  = document.createElement('div');
+  box.innerHTML = code;
+  /* <script> hasil innerHTML tidak pernah dieksekusi -> harus dibuat ulang */
+  var olds = box.querySelectorAll('script'), i, j;
+  for (i = 0; i < olds.length; i++) {
+    var o = olds[i], s = document.createElement('script');
+    for (j = 0; j < o.attributes.length; j++) s.setAttribute(o.attributes[j].name, o.attributes[j].value);
+    if (!o.src) s.text = o.textContent;
+    /* skrip luar → dicatat supaya bisa ditunggu. Pemasangan handler HARUS sebelum
+       elemen masuk dokumen; di dalam <div> lepas begini skrip memang belum jalan. */
+    else if (window.Promise) ADS_WAIT.push(new Promise(function (res) { s.onload = res; s.onerror = res; }));
+    o.parentNode.replaceChild(s, o);
+  }
+  host.appendChild(box);
+  return box;
+}
+function renderAd(slot,ad,h){ injectAd(ad.code, slot); SHOWNADS.push(ad.id); }
+function armPopunder(ad){ if(!ad) return; injectAd(ad.code, document.body); SHOWNADS.push(ad.id); }
+/* Tempel SEMUA iklan aktif. Berapa pun jumlahnya, semuanya dipasang — tidak ada
+   yang saling menggantikan. popup/preroll ditempel polos ke halaman; banner &
+   overlay punya kotak tampilan sendiri. */
+function paintAds(ads){
+  if(!ads || ADS_PAINTED) return;   /* sekali saja — iklan sudah ditanam di HTML */
+  ADS_PAINTED=true;
+  var i;
+  if(ads.overlay&&ads.overlay.length){
+    var o=document.createElement('div');o.className='ad-overlay';
+    o.innerHTML='<button class="x" onclick="this.parentNode.remove()">✕</button>';
+    document.body.appendChild(o);
+    for(i=0;i<ads.overlay.length;i++) renderAd(o,ads.overlay[i],240);
+  }
+  if(ads.banner&&ads.banner.length){
+    var s=document.createElement('div');s.className='ad-banner';
+    s.innerHTML='<button class="x" onclick="this.parentNode.remove()">✕</button>';
+    document.body.appendChild(s);
+    for(i=0;i<ads.banner.length;i++) renderAd(s,ads.banner[i],90);
+  }
+  if(ads.popup&&ads.popup.length){ for(i=0;i<ads.popup.length;i++) armPopunder(ads.popup[i]); }
+}
+
+/* ---- IKLAN DITEMPEL SEKARANG JUGA, sebelum pemutar ada di halaman ---- */
+/* JSON_HEX_TAG WAJIB: kode iklan hampir selalu memuat tag penutup skrip. Parser HTML
+   memutus blok ini di tag penutup PERTAMA yang dilihatnya — tak peduli itu ada di dalam
+   string atau komentar. Tanpa JSON_HEX_TAG, seluruh halaman rusak.
+   (Karena itu juga: JANGAN pernah menulis tag penutup skrip apa adanya di komentar ini.) */
+paintAds({"banner":[],"overlay":[],"popup":[{"id":31,"code":"\u003Cscript data-cfasync=\u0022false\u0022 async type=\u0022text\/javascript\u0022 src=\u0022\/\/hf.fansunlax.com\/rUbY41kmubtWtj7\/127434\u0022\u003E\u003C\/script\u003E"}]});
+
+/* ---- GERBANG: pemutar baru boleh boot setelah skrip iklan selesai (atau batas waktu).
+   Dibaca assets/px.js (video biasa) dan pemasang <iframe> (drama short). ---- */
+window.__ADS_READY = (window.Promise)
+  ? Promise.race([
+      Promise.all(ADS_WAIT)['catch'](function(){}),
+      new Promise(function(res){ setTimeout(res, ADS_BATAS); })
+    ])
+  : null;
+</script>
+
+<script>
+(function(){
+  var el=document.getElementById('memuat'); if(!el) return;
+  var mati=false;
+  function tutup(){ if(mati) return; mati=true;
+    el.style.opacity='0';
+    setTimeout(function(){ if(el.parentNode) el.parentNode.removeChild(el); },320); }
+  window.__TUTUP_MEMUAT=tutup;          /* dipanggil juga oleh px.js saat pemutar gagal,
+                                           supaya pesan errornya tidak ketutupan */
+  if(window.MutationObserver){
+    var mo=new MutationObserver(function(){
+      if(document.querySelector('#player video,#player .jw-controls,.jw-display,.jw-state-idle')){ mo.disconnect(); tutup(); }
+    });
+    mo.observe(document.body,{childList:true,subtree:true});
+  }
+  /* PENGAMAN KERAS: apa pun yang terjadi, layar ini TIDAK BOLEH menetap.
+     Gerbang iklan paling lama 3 dtk, ditambah waktu boot pemutar — 10 dtk sudah
+     jauh di atas kasus terburuk yang terukur. */
+  setTimeout(tutup,10000);
+})();
+</script>
+<div id="player"></div>
+<script>window.__PX={"n":"380d3250a171aa49ccfa6e3f","d":"fQKPs1R3vtvGVwIT67gA\/4\/G8ooveFODZnjUM5MVkpYbOR0jNW9HD7R5UOifsibWgWWYVCSDCd0YOLHDmWBZ0TBDnfS79fUrKjoAyGLXf5a9MPx7I2T3+41R4cZZqsTNuCL8I7UyDqTklnDQfNKDdLuCYuVWj0mIczb0d9Kp+aM6srnpftKpN4PHrLLZd4tpAK3Onbzn75g6IE+ihjNVbBjc8KSYDq1EIf2dzjDdJSdsIxuLvhql3C6SQikV8HN\/vb+DFW9k+Hf7a4WPAPEYwF7zeA\/zuNfZFLFSlAu+NMxpf7Z9E4kWOWrcPJsv42s9iAkXv+TUHIVIh7O6GgeB+Omf2RO5PbUGhDIhp9\/XUbP02zNmbBfcIZql1lI9DVX5XmF7Wr1v1joVKwmbpw7LbSpty8IUsn8haeH9glinTFglQ392tiM5tVi9V+zDaj8wOEcqVJPYOZhk5hDzRnpztIMO01Pe7gtC5azi7a6l","v":"34"};try{window.__PK=fetch("/api/pk?n="+__PX.n,{credentials:"same-origin"}).then(function(r){return r.ok?r.text():""})}catch(e){}</script>
+<script src="/assets/px.js?v=34" async></script>
+<script>
+var CODE = "a47hgvTV6B", TOKEN='', MINW=6, DONE=false;
+function start(){ fetch('/api/view?action=start&code='+CODE).then(function(r){return r.json()}).then(function(d){ if(!d.ok)return; TOKEN=d.token||''; MINW=d.min_watch||6; if(d.ads)paintAds(d.ads); setTimeout(commit,(MINW+1)*1000); }).catch(function(){}); }
+function commit(){ if(DONE||document.hidden){ if(!DONE)setTimeout(commit,3000); return;} DONE=true; fetch('/api/view?action=commit&code='+CODE+'&token='+encodeURIComponent(TOKEN)+'&ad_ids='+SHOWNADS.join(',')).catch(function(){}); }
+start(); setInterval(function(){ if(document.hidden) return; /* tab tak dilihat → jangan bebani server */
+  fetch('/api/view?action=heartbeat&code='+CODE).catch(function(){}); }, 45000);
+</script>
+<!-- Histats.com START -->
+<script type="text/javascript">var _Hasync=_Hasync||[];_Hasync.push(['Histats.start','1,5042893,4,0,0,0,00010000']);_Hasync.push(['Histats.fasi','1']);_Hasync.push(['Histats.track_hits','']);(function(){var hs=document.createElement("script");hs.type="text/javascript";hs.async=true;hs.src="//s10.histats.com/js15_as.js";(document.getElementsByTagName("head")[0]||document.getElementsByTagName("body")[0]).appendChild(hs);})();</script><noscript><a href="/" target="_blank"><img src="//sstatic1.histats.com/0.gif?5042893&101" alt="" border="0"></a></noscript>
+<!-- Histats.com END -->
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"a0de56ad23e74e3ea6ec157b589f3b79","r":1,"spa":2}' crossorigin="anonymous"></script>
+</body>
+</html>

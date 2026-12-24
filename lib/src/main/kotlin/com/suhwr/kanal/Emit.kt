@@ -9,6 +9,7 @@ import com.lagradost.cloudstream3.utils.Qualities
 import com.lagradost.cloudstream3.utils.loadExtractor
 import com.lagradost.cloudstream3.utils.newExtractorLink
 import java.net.URI
+import java.net.URLEncoder
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -57,6 +58,12 @@ private val mixdropHosts = setOf(
     "mixdrop.co", "mixdrop.to", "mixdrop.sx", "mixdrop.bz", "mixdrop.ch", "mixdrop.ag", "mixdrop.ps",
     "mixdrp.to", "mixdrp.co", "mdfx9dc8n.net", "mdbekjwqa.pw", "mdzsmutpcvykb.net",
 )
+
+private val putarinHosts = setOf("putarin.xyz", "puterin.biz")
+
+private val earnvidsHosts = setOf("morencius.com")
+
+private val lulustreamHosts = setOf("luplaylu.com")
 
 private val redirectShortHosts = Regex(
     "(?i)^(?:link\\.|go\\.|out\\.)?desustream\\.|desudrive\\.|^(?:www\\.)?(?:bit\\.ly|cutt\\.ly|s\\.id|tinyurl\\.com|shortku\\.|ouo\\.io$)",
@@ -248,6 +255,41 @@ suspend fun emitLink(
                     val resolved = URI(targetUrl).resolve(v.url).toString()
                     direct("StreamAsia", v.copy(url = resolved), "${origin(targetUrl)}/", type = ExtractorLinkType.M3U8)
                 }
+            }
+            h == "oppafile.org" || h.endsWith(".oppafile.org") -> {
+                val baseOrigin = origin(targetUrl)
+                val html = app.get(targetUrl, referer = referer, headers = mapOf("User-Agent" to USER_AGENT)).text
+                val headers = mapOf(
+                    "User-Agent" to USER_AGENT,
+                    "Origin" to baseOrigin,
+                    "Sec-Fetch-Dest" to "video",
+                    "Sec-Fetch-Mode" to "cors",
+                    "Sec-Fetch-Site" to "same-origin",
+                )
+                HostParse.oppafile(html, targetUrl).forEach { v ->
+                    val linkType = if (".m3u8" in v.url) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
+                    direct("OppaFile", v, targetUrl, headers = headers, type = linkType)
+                }
+            }
+            h in putarinHosts -> {
+                val baseOrigin = origin(targetUrl)
+                val ua = mapOf("User-Agent" to USER_AGENT)
+                val html = app.get(targetUrl, referer = referer, headers = ua).text
+                HostParse.putarinConfig(html)?.let { cfg ->
+                    val keyUrl = "$baseOrigin/api/pk?n=${URLEncoder.encode(cfg.nonce, "UTF-8")}"
+                    val keyHex = app.get(keyUrl, referer = targetUrl, headers = ua).text.trim()
+                    HostParse.putarinDecrypt(cfg.data, keyHex, targetUrl)?.let { v ->
+                        direct("Putarin", v, "$baseOrigin/", headers = ua, type = ExtractorLinkType.M3U8)
+                    }
+                }
+            }
+            h in earnvidsHosts -> {
+                val html = app.get(targetUrl, referer = referer, headers = mapOf("User-Agent" to USER_AGENT)).text
+                HostParse.jwSources(html, targetUrl).take(4).forEach { direct("EarnVids", it, "${origin(targetUrl)}/") }
+            }
+            h in lulustreamHosts -> {
+                val html = app.get(targetUrl, referer = referer, headers = mapOf("User-Agent" to USER_AGENT)).text
+                HostParse.jwSources(html, targetUrl).take(4).forEach { direct("LuluStream", it, "${origin(targetUrl)}/") }
             }
             h in streamtapeHosts || h.startsWith("streamtape.") -> {
                 val embed = targetUrl.replace("/v/", "/e/")
