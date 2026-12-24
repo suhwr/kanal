@@ -189,9 +189,9 @@ object HostParse {
             cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(keyBytes, "AES"), GCMParameterSpec(128, raw, 0, 12))
             String(cipher.doFinal(raw, 12, raw.size - 12), Charsets.UTF_8)
         }.getOrNull() ?: return null
-        val file = runCatching { mapper.readTree(plain).path("file").asText("").trim() }.getOrNull()
-            ?.ifBlank { null } ?: return null
-        val resolved = runCatching { URI(baseUrl).resolve(clean(file)).toString() }.getOrDefault(clean(file))
+        val fileRaw = runCatching { mapper.readTree(plain).path("file").asText("").trim() }.getOrNull()
+        if (fileRaw.isNullOrBlank()) return null
+        val resolved = runCatching { URI(baseUrl).resolve(clean(fileRaw)).toString() }.getOrDefault(clean(fileRaw))
         return if (resolved.startsWith("http")) Video(resolved) else null
     }
 

@@ -48,7 +48,9 @@ object Theme {
             .ifBlank { TextClean.cleanTitle(a.attr("title")) }
             .ifBlank { return@mapNotNull null }
         val label = TextClean.cleanText(el.selectFirst("span.epx, span.eps, div.eggepisode, div.bt .epx")?.text()).ifBlank { null }
-        Card(title, url, TextClean.extractImgSrc(el.selectFirst("img")), label)
+        val rawImg = TextClean.extractImgSrc(el.selectFirst("img"))
+        val poster = if (rawImg != null) abs(base, rawImg).ifBlank { null } else null
+        Card(title, url, poster, label)
     }.distinctBy { it.url }
 
     fun hasNext(doc: Document): Boolean = doc.selectFirst("div.hpage a.r, a.next.page-numbers, .pagination a.next") != null
@@ -61,8 +63,11 @@ object Theme {
         val title = TextClean.cleanTitle(doc.selectFirst("h1.entry-title, .infox h1")?.text())
             .ifBlank { TextClean.cleanTitle(doc.selectFirst("meta[property=og:title]")?.attr("content")) }
             .replace(episodeSuffix, "").trim()
-        val poster = TextClean.extractImgSrc(doc.selectFirst("div.thumb img, .thumbook img, .poster img"))
-            ?: doc.selectFirst("meta[property=og:image]")?.attr("content")?.ifBlank { null }
+        val thumbImg = doc.selectFirst("div.thumb img, .thumbook img, .poster img")
+        val ogImgEl = doc.selectFirst("meta[property=og:image]")
+        val rawPoster = TextClean.extractImgSrc(thumbImg)
+            ?: (if (ogImgEl != null) ogImgEl.attr("content").ifBlank { null } else null)
+        val poster = if (rawPoster != null) abs(base, rawPoster).ifBlank { null } else null
         val synopsis = doc.select("div.entry-content[itemprop=description], div.sinopsis, div.synopsis, div.entry-content, div.snips")
             .map { box -> box.select("p").map { TextClean.cleanText(it.text()) }.filter { it.isNotBlank() }.joinToString("\n\n").ifBlank { TextClean.cleanText(box.text()) } }
             .firstOrNull { it.length > 20 }

@@ -43,6 +43,13 @@ object Muvipro {
     private val badIframe = Regex("""(?i)youtube\.com/embed|youtu\.be|about:blank|ads|banner|facebook|twitter|disqus|recaptcha|challenges\.cloudflare|doubleclick|googlesyndication|googletagmanager""")
     private val ratingAverage = Regex("""(?i)rata-rata\s*(\d+(?:[.,]\d+)?)""")
 
+    private fun resolveOrNull(base: String, raw: String?): String? {
+        val clean = raw?.trim().orEmpty()
+        if (clean.isEmpty()) return null
+        val abs = Theme.abs(base, clean)
+        return abs.ifBlank { null }
+    }
+
     fun cards(doc: Document, base: String): List<MuviproCard> {
         val mainItems = doc.select("main article.item, #main article.item")
         val items = if (mainItems.isNotEmpty()) mainItems else doc.select("article.item")
@@ -51,14 +58,18 @@ object Muvipro {
             val thumbLink = el.selectFirst(".content-thumbnail a[href]")
             val anyLink = titleLink ?: thumbLink ?: el.selectFirst("a[href]") ?: return@mapNotNull null
             val url = Theme.abs(base, anyLink.attr("href")).ifBlank { return@mapNotNull null }
-            val rawTitle = titleLink?.text()?.trim().orEmpty()
-                .ifBlank { thumbLink?.attr("title")?.replace(permalinkPrefix, "")?.trim().orEmpty() }
-                .ifBlank { anyLink.attr("title").replace(permalinkPrefix, "").trim() }
+            val t1 = if (titleLink != null) titleLink.text().trim() else ""
+            val t2 = if (t1.isNotEmpty()) t1 else if (thumbLink != null) thumbLink.attr("title").replace(permalinkPrefix, "").trim() else ""
+            val rawTitle = if (t2.isNotEmpty()) t2 else anyLink.attr("title").replace(permalinkPrefix, "").trim()
             val title = TextClean.cleanTitle(rawTitle).ifBlank { return@mapNotNull null }
             val img = el.selectFirst("img")
-            val poster = TextClean.extractImgSrc(img)?.let { Theme.abs(base, it).ifBlank { null } }
-            val quality = TextClean.cleanText(el.selectFirst(".gmr-quality-item")?.text()).ifBlank { null }
-            val rating = el.selectFirst(".gmr-rating-item")?.text()?.let { floatRegex.find(it)?.value?.replace(',', '.') }
+            val poster = resolveOrNull(base, TextClean.extractImgSrc(img))
+            val qualityEl = el.selectFirst(".gmr-quality-item")
+            val qualityText = if (qualityEl != null) TextClean.cleanText(qualityEl.text()) else ""
+            val quality = qualityText.ifBlank { null }
+            val ratingEl = el.selectFirst(".gmr-rating-item")
+            val ratingRaw = if (ratingEl != null) ratingEl.text() else ""
+            val rating = floatRegex.find(ratingRaw)?.value?.replace(',', '.')
             val isTv = "/tv/" in url ||
                 el.attr("itemtype").contains("TVSeries", ignoreCase = true) ||
                 el.selectFirst(".gmr-numbeps") != null
@@ -71,14 +82,16 @@ object Muvipro {
 
     fun detail(doc: Document, base: String, pageUrl: String): MuviproDetail {
         val h1 = doc.selectFirst("h1.entry-title, h1")
-        val ogTitle = doc.selectFirst("meta[property=og:title]")?.attr("content")
-        val rawTitle = TextClean.cleanTitle(h1?.text() ?: ogTitle)
+        val ogTitleEl = doc.selectFirst("meta[property=og:title]")
+        val rawTitleSrc = if (h1 != null) h1.text() else if (ogTitleEl != null) ogTitleEl.attr("content") else ""
+        val rawTitle = TextClean.cleanTitle(rawTitleSrc)
         val titleYear = titleYearSuffix.find(rawTitle)?.groupValues?.get(1)?.toIntOrNull()
         val title = rawTitle.ifBlank { "Untitled" }
 
         val posterEl = doc.selectFirst(".gmr-movie-data img, .gmr-movie-on img")
-        val poster = TextClean.extractImgSrc(posterEl)?.let { Theme.abs(base, it).ifBlank { null } }
-            ?: doc.selectFirst("meta[property=og:image]")?.attr("content")?.trim()?.let { Theme.abs(base, it).ifBlank { null } }
+        val ogImageEl = doc.selectFirst("meta[property=og:image]")
+        val poster = resolveOrNull(base, TextClean.extractImgSrc(posterEl))
+            ?: resolveOrNull(base, if (ogImageEl != null) ogImageEl.attr("content") else null)
 
         val synopsis = doc.select(".entry-content p")
             .map { TextClean.cleanText(it.text()) }
@@ -101,18 +114,28 @@ object Muvipro {
             .filter { it.isNotBlank() }
             .distinct()
 
-        val yearText = doc.selectFirst(".gmr-moviedata a[href*='/year/']")?.text()
-        val year = yearText?.let { yearRegex.find(it)?.groupValues?.get(1)?.toIntOrNull() }
-            ?: doc.select(".gmr-moviedata").firstOrNull { "tahun" in it.text().lowercase() || "year" in it.text().lowercase() }
-                ?.text()?.let { yearRegex.find(it)?.groupValues?.get(1)?.toIntOrNull() }
-            ?: titleYear
+        val yearLinkEl = doc.selectFirst(".gmr-moviedata a[href*='/year/']")
+        val yearFromLink = if (yearLinkEl != null) yearRegex.find(yearLinkEl.text())?.groupValues?.get(1)?.toIntOrNull() else null
+        val yearDataEl = doc.select(".gmr-moviedata").firstOrNull {
+            val low = it.text().lowercase()
+            "tahun" in low || "year" in low
+        }
+        val yearFromData = if (yearDataEl != null) yearRegex.find(yearDataEl.text())?.groupValues?.get(1)?.toIntOrNull() else null
+        val year = yearFromLink ?: yearFromData ?: titleYear
 
-        val ratingText = doc.selectFirst("span[itemprop=ratingValue]")?.text()
-            ?: doc.selectFirst(".gmr-meta-rating")?.text()
-        val score = ratingText?.let { txt ->
-            ratingAverage.find(txt)?.groupValues?.get(1)?.replace(',', '.')
-                ?: if ("tidak ada voting" in txt.lowercase()) null else floatRegex.find(txt)?.value?.replace(',', '.')
-        }?.takeIf { it.toDoubleOrNull()?.let { v -> v > 0.0 && v <= 10.0 } == true }
+        val ratingValEl = doc.selectFirst("span[itemprop=ratingValue]")
+        val metaRatingEl = doc.selectFirst(".gmr-meta-rating")
+        val ratingText = if (ratingValEl != null) ratingValEl.text() else if (metaRatingEl != null) metaRatingEl.text() else ""
+        val scoreCandidate = if (ratingText.isBlank()) {
+            null
+        } else {
+            val avg = ratingAverage.find(ratingText)?.groupValues?.get(1)
+            if (avg != null) avg.replace(',', '.')
+            else if ("tidak ada voting" in ratingText.lowercase()) null
+            else floatRegex.find(ratingText)?.value?.replace(',', '.')
+        }
+        val scoreNum = scoreCandidate?.toDoubleOrNull()
+        val score = if (scoreNum != null && scoreNum > 0.0 && scoreNum <= 10.0) scoreCandidate else null
 
         val rawEps = doc.select(".gmr-listseries a[href]").mapNotNull { a ->
             val url = Theme.abs(base, a.attr("href")).ifBlank { return@mapNotNull null }
@@ -165,10 +188,12 @@ object Muvipro {
         }.distinct()
 
     private fun extractIframes(elements: List<Element>, base: String): List<String> = elements.mapNotNull { f ->
-        listOf("src", "data-src", "data-litespeed-src")
+        val rawSrc = listOf("src", "data-src", "data-litespeed-src")
             .map { f.attr(it).trim() }
             .firstOrNull { it.isNotBlank() && !badIframe.containsMatchIn(it) }
-            ?.let { Theme.abs(base, it).takeIf { u -> u.startsWith("http") } }
+            ?: return@mapNotNull null
+        val abs = Theme.abs(base, rawSrc)
+        if (abs.startsWith("http")) abs else null
     }.distinct()
 
     /** Inline video iframes on a movie or episode page (skips YouTube trailers and ads). */
