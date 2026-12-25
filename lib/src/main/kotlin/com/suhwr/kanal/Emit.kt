@@ -59,6 +59,11 @@ private val mixdropHosts = setOf(
     "mixdrp.to", "mixdrp.co", "mdfx9dc8n.net", "mdbekjwqa.pw", "mdzsmutpcvykb.net",
 )
 
+private val htmlHeaders = mapOf(
+    "User-Agent" to USER_AGENT,
+    "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+)
+
 private val putarinHosts = setOf("putarin.xyz", "puterin.biz")
 
 private val earnvidsHosts = setOf("morencius.com")
@@ -258,9 +263,10 @@ suspend fun emitLink(
             }
             h == "oppafile.org" || h.endsWith(".oppafile.org") -> {
                 val baseOrigin = origin(targetUrl)
-                val html = app.get(targetUrl, referer = referer, headers = mapOf("User-Agent" to USER_AGENT)).text
+                val html = app.get(targetUrl, referer = referer, headers = htmlHeaders).text
                 val headers = mapOf(
                     "User-Agent" to USER_AGENT,
+                    "Accept" to "*/*",
                     "Origin" to baseOrigin,
                     "Sec-Fetch-Dest" to "video",
                     "Sec-Fetch-Mode" to "cors",
@@ -274,7 +280,7 @@ suspend fun emitLink(
             h in putarinHosts -> {
                 val baseOrigin = origin(targetUrl)
                 val ua = mapOf("User-Agent" to USER_AGENT)
-                val html = app.get(targetUrl, referer = referer, headers = ua).text
+                val html = app.get(targetUrl, referer = referer, headers = htmlHeaders).text
                 HostParse.putarinConfig(html)?.let { cfg ->
                     val keyUrl = "$baseOrigin/api/pk?n=${URLEncoder.encode(cfg.nonce, "UTF-8")}"
                     val keyHex = app.get(keyUrl, referer = targetUrl, headers = ua).text.trim()
@@ -284,12 +290,18 @@ suspend fun emitLink(
                 }
             }
             h in earnvidsHosts -> {
-                val html = app.get(targetUrl, referer = referer, headers = mapOf("User-Agent" to USER_AGENT)).text
+                val html = app.get(targetUrl, referer = referer, headers = htmlHeaders).text
                 HostParse.jwSources(html, targetUrl).take(4).forEach { direct("EarnVids", it, "${origin(targetUrl)}/") }
             }
             h in lulustreamHosts -> {
-                val html = app.get(targetUrl, referer = referer, headers = mapOf("User-Agent" to USER_AGENT)).text
+                val html = app.get(targetUrl, referer = referer, headers = htmlHeaders).text
                 HostParse.jwSources(html, targetUrl).take(4).forEach { direct("LuluStream", it, "${origin(targetUrl)}/") }
+            }
+            h == "player.nunadrama.sbs" -> {
+                val id = HostParse.dailymotionWrapperId(targetUrl)
+                if (id != null) {
+                    loadExtractor("https://www.dailymotion.com/embed/video/$id", targetUrl, subtitleCallback, emit)
+                }
             }
             h in streamtapeHosts || h.startsWith("streamtape.") -> {
                 val embed = targetUrl.replace("/v/", "/e/")
@@ -320,7 +332,7 @@ suspend fun emitLink(
                 loadExtractor(targetUrl, referer, subtitleCallback, emit)
                 if (!found) {
                     // Unknown or renamed host: look for the player's sources on the page itself, then 1 nested iframe.
-                    val html = app.get(targetUrl, referer = referer, headers = mapOf("User-Agent" to USER_AGENT)).text
+                    val html = app.get(targetUrl, referer = referer, headers = htmlHeaders).text
                     val sources = HostParse.jwSources(html, targetUrl).take(4)
                     if (sources.isNotEmpty()) {
                         sources.forEach { direct(hostName(targetUrl), it, "${origin(targetUrl)}/") }

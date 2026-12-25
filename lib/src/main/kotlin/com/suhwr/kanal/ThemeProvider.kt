@@ -12,12 +12,16 @@ abstract class ThemeProvider : MainAPI() {
     override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie, TvType.OVA)
 
     open val requestHeaders: Map<String, String> = emptyMap()
+    open val posterHeaders: Map<String, String> = emptyMap()
 
     protected suspend fun page(url: String): Document = app.get(url, referer = "$mainUrl/", headers = requestHeaders).document
 
     open fun searchUrl(query: String) = "$mainUrl/?s=${URLEncoder.encode(query, "UTF-8")}"
 
-    private fun Card.toResponse() = newAnimeSearchResponse(title, url, TvType.Anime) { posterUrl = poster }
+    private fun Card.toResponse() = newAnimeSearchResponse(title, url, TvType.Anime) {
+        posterUrl = poster
+        if (this@ThemeProvider.posterHeaders.isNotEmpty()) this.posterHeaders = this@ThemeProvider.posterHeaders
+    }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
         val doc = page(request.data.replace("{page}", page.toString()))
@@ -58,6 +62,7 @@ abstract class ThemeProvider : MainAPI() {
         val statusText = info.status.orEmpty().lowercase()
         return newAnimeLoadResponse(info.title, pageUrl, type) {
             posterUrl = info.poster
+            if (this@ThemeProvider.posterHeaders.isNotEmpty()) this.posterHeaders = this@ThemeProvider.posterHeaders
             plot = info.synopsis
             tags = info.genres
             showStatus = when {

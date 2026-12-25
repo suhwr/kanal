@@ -6,6 +6,7 @@ import com.suhwr.kanal.ThemeProvider
 class Anichin : ThemeProvider() {
     override var mainUrl = "https://anichin.moe"
     override var name = "Anichin"
+    override val posterHeaders = mapOf("Referer" to "$mainUrl/")
 
     override val mainPage = mainPageOf(
         "$mainUrl/page/{page}/" to "Latest Releases",

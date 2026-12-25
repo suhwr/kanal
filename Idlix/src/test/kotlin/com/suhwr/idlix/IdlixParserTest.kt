@@ -46,7 +46,12 @@ class IdlixParserTest {
         assertEquals((1..8).toList(), tv.episodes.map { it.episode })
         assertTrue(Muvipro.iframes(tvDoc, base).isEmpty()) // trailer YouTube skipped
 
-        val epIframes = Muvipro.iframes(doc("episode.html"), base)
+        val epDoc = doc("episode.html")
+        val epIframes = Muvipro.iframes(epDoc, base)
         assertTrue(epIframes.any { "listeamed.net" in it })
+        assertEquals(
+            "$base/tv/terminator-zero/",
+            Muvipro.seriesUrl(epDoc, base, "$base/eps/terminator-zero-season-1-episode-1/"),
+        )
     }
 }

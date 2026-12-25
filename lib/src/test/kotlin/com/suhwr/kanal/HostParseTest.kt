@@ -140,7 +140,12 @@ class HostParseTest {
     @Test fun `morencius and luplaylu packed pages yield m3u8`() {
         val earn = HostParse.jwSources(page("morencius.html"), "https://morencius.com/embed/o9dynptqk1ij")
         assertTrue(earn.any { ".m3u8" in it.url && it.url.startsWith("https://") })
+        assertTrue(earn.first().url.startsWith("https://morencius.com/stream/"))
         val lulu = HostParse.jwSources(page("luplaylu.html"), "https://luplaylu.com/e/htd5nltc3c92")
         assertTrue(lulu.any { ".m3u8" in it.url && it.url.startsWith("https://") })
+        assertEquals(
+            "k5ZtqGsBUyyG0OO1MfA",
+            HostParse.dailymotionWrapperId("https://player.nunadrama.sbs/index.php?video=k5ZtqGsBUyyG0OO1MfA&autoplay=1&mute=1"),
+        )
     }
 }

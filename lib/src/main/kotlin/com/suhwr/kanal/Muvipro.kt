@@ -164,6 +164,17 @@ object Muvipro {
         return MuviproDetail(title, poster, synopsis, genreLinks, year, score, isTv, sortedEps)
     }
 
+    /** Parent `/tv/` series URL linked from an `/eps/` page's `.gmr-listseries` list. */
+    fun seriesUrl(doc: Document, base: String, currentUrl: String): String? {
+        val current = currentUrl.trimEnd('/')
+        for (a in doc.select(".gmr-listseries a[href]")) {
+            val abs = Theme.abs(base, a.attr("href"))
+            if (abs.isBlank()) continue
+            if ("/tv/" in abs && abs.trimEnd('/') != current) return abs
+        }
+        return null
+    }
+
     /** WordPress post id for AJAX player loading (`#muvipro_player_content_id[data-id]`). */
     fun playerPostId(doc: Document): String? {
         val el = doc.selectFirst("#muvipro_player_content_id") ?: return null

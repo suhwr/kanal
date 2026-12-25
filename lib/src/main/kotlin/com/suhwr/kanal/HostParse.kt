@@ -304,6 +304,12 @@ object HostParse {
     fun metaRefresh(html: String): String? =
         metaRefreshRegex.find(html)?.groupValues?.get(1)?.trim('"', '\'', ' ')?.ifBlank { null }
 
+    private val dailymotionVideoParam = Regex("""[?&]video=([A-Za-z0-9]+)""")
+
+    /** Video ID from Dailymotion wrapper embeds such as `player.nunadrama.sbs/index.php?video=<id>`. */
+    fun dailymotionWrapperId(url: String): String? =
+        dailymotionVideoParam.find(url)?.groupValues?.get(1)?.ifBlank { null }
+
     /** First usable non-ad/social inner iframe source inside a wrapper player page. */
     fun innerIframe(html: String): String? = Jsoup.parse(html).select("iframe").mapNotNull { f ->
         listOf("src", "data-src", "data-litespeed-src")
@@ -329,7 +335,14 @@ object HostParse {
         val labelled = fileWithLabel.findAll(text).map { m ->
             Video(abs(m.groupValues[1]), labelField.find(m.value)?.groupValues?.get(1)?.ifBlank { null })
         }
-        val hls = hlsField.findAll(text).sortedBy { if (it.groupValues[1] == "hls2") 0 else 1 }.map { Video(abs(it.groupValues[2])) }.take(2)
+        val hls = hlsField.findAll(text).sortedBy {
+            when (it.groupValues[1]) {
+                "hls4" -> 0
+                "hls3" -> 1
+                "hls2" -> 2
+                else -> 3
+            }
+        }.map { Video(abs(it.groupValues[2])) }.take(3)
         val mix = mixdropWurl.findAll(text).map { Video(abs(it.groupValues[1])) }
         val decoded = atobJson.findAll(text).mapNotNull { m ->
             val raw = runCatching { String(Base64.getDecoder().decode(m.groupValues[1])) }.getOrNull()?.trim() ?: return@mapNotNull null

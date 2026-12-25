@@ -50,6 +50,15 @@ class Layarkaca21ParserTest {
         assertTrue(tv.episodes.isNotEmpty())
         assertEquals(1, tv.episodes.first().season)
         assertEquals(1, tv.episodes.first().episode)
-        assertEquals("357591", Muvipro.playerPostId(doc("episode.html")))
+        val epDoc = doc("episode.html")
+        assertEquals("357591", Muvipro.playerPostId(epDoc))
+        assertEquals(
+            "$base/tv/disney-twisted-wonderland-the-animation-episode-of-savanaclaw-2026/",
+            Muvipro.seriesUrl(
+                epDoc,
+                base,
+                "$base/eps/disney-twisted-wonderland-the-animation-episode-of-savanaclaw-season-1-episode-1/",
+            ),
+        )
     }
 }

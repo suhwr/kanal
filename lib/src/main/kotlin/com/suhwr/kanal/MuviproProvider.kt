@@ -22,11 +22,22 @@ abstract class MuviproProvider : MainAPI() {
     }
 
     open fun searchUrl(query: String): String =
-        "$mainUrl/?s=${URLEncoder.encode(query, "UTF-8")}"
+        "$mainUrl/?s=${URLEncoder.encode(query, "UTF-8")}&post_type[]=post&post_type[]=tv"
 
-    private fun MuviproCard.toResponse(): SearchResponse =
-        if (isTv) newTvSeriesSearchResponse(title, url, TvType.TvSeries) { posterUrl = poster }
-        else newMovieSearchResponse(title, url, TvType.Movie) { posterUrl = poster }
+    private fun MuviproCard.toResponse(): SearchResponse {
+        val cardQuality = getQualityFromString(quality)
+        return if (isTv) {
+            newTvSeriesSearchResponse(title, url, TvType.TvSeries) {
+                posterUrl = poster
+                this.quality = cardQuality
+            }
+        } else {
+            newMovieSearchResponse(title, url, TvType.Movie) {
+                posterUrl = poster
+                this.quality = cardQuality
+            }
+        }
+    }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
         val doc = page(pageUrl(request.data, page))
@@ -41,8 +52,19 @@ abstract class MuviproProvider : MainAPI() {
         Muvipro.cards(page(searchUrl(query)), mainUrl).map { it.toResponse() }
 
     override suspend fun load(url: String): LoadResponse {
-        val doc = page(url)
-        val info = Muvipro.detail(doc, mainUrl, url)
+        var pageUrl = url
+        var doc = page(url)
+        if ("/eps/" in url) {
+            val parentUrl = Muvipro.seriesUrl(doc, mainUrl, url)
+            if (parentUrl != null && parentUrl != url) {
+                val parentDoc = runCatching { page(parentUrl) }.getOrNull()
+                if (parentDoc != null) {
+                    pageUrl = parentUrl
+                    doc = parentDoc
+                }
+            }
+        }
+        val info = Muvipro.detail(doc, mainUrl, pageUrl)
         if (info.isTv) {
             val episodes = info.episodes.map { ep ->
                 newEpisode(ep.url) {
@@ -51,7 +73,7 @@ abstract class MuviproProvider : MainAPI() {
                     episode = if (ep.episode > 0) ep.episode else null
                 }
             }
-            return newTvSeriesLoadResponse(info.title, url, TvType.TvSeries, episodes) {
+            return newTvSeriesLoadResponse(info.title, pageUrl, TvType.TvSeries, episodes) {
                 posterUrl = info.poster
                 plot = info.synopsis
                 tags = info.genres
@@ -59,7 +81,7 @@ abstract class MuviproProvider : MainAPI() {
                 score = Score.from10(info.score)
             }
         }
-        return newMovieLoadResponse(info.title, url, TvType.Movie, url) {
+        return newMovieLoadResponse(info.title, pageUrl, TvType.Movie, pageUrl) {
             posterUrl = info.poster
             plot = info.synopsis
             tags = info.genres

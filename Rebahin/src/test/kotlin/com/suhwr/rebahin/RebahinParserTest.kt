@@ -55,5 +55,13 @@ class RebahinParserTest {
 
         val epDoc = doc("episode.html")
         assertEquals("145765", Muvipro.playerPostId(epDoc))
+        assertEquals(
+            "$base/tv/disney-twisted-wonderland-the-animation-episode-of-savanaclaw-season-1-2026/",
+            Muvipro.seriesUrl(
+                epDoc,
+                base,
+                "$base/eps/disney-twisted-wonderland-the-animation-episode-of-savanaclaw-season-1-episode-1/",
+            ),
+        )
     }
 }
