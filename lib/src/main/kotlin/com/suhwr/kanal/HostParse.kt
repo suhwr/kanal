@@ -337,9 +337,9 @@ object HostParse {
         }
         val hls = hlsField.findAll(text).sortedBy {
             when (it.groupValues[1]) {
-                "hls4" -> 0
-                "hls3" -> 1
-                "hls2" -> 2
+                "hls3" -> 0
+                "hls2" -> 1
+                "hls4" -> 2
                 else -> 3
             }
         }.map { Video(abs(it.groupValues[2])) }.take(3)
